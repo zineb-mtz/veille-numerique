@@ -126,3 +126,16 @@ axe = "IA"
 nom = "Acteurs publics"              # domaine vu sur l'e-mail de bienvenue ; à confirmer sur la première lettre
 domaine = "acteurspublics.media"
 axe = "PUBLIC"
+
+# ---------------------------------------------------------------- posts LinkedIn (via Apify)
+# Les profils suivis sont dans Notion (base « Profils LinkedIn — Veille Réseau »,
+# case « Veille posts » cochée), pas ici. Ce bloc ne règle que le tri.
+# Actif seulement si les secrets APIFY_TOKEN et NOTION_PROFILS_ID existent.
+
+[linkedin]
+reactions_min = 100          # un post sans mot-clé est gardé s'il a au moins autant de réactions
+longueur_min = 80            # posts plus courts ignorés
+max_posts_par_profil = 10    # plafond demandé à Apify par profil
+max_profils_par_jour = 30    # garde-fou de coût
+max_par_jour = 30            # au plus N posts rangés dans Notion par jour
+# mots_cles = ["IA", "collectivité", "cyber"]   # facultatif : remplace la liste par défaut

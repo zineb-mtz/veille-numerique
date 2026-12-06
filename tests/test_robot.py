@@ -3,12 +3,21 @@
 from dataclasses import replace
 
 import httpx
+import pytest
 
 from veille import notion, resume
 from veille.memoire import Memoire
 from veille.robot import main, passage
 
-from .conftest import RSS, YOUTUBE, courriel, faux_sites
+from .conftest import MAINTENANT, RSS, YOUTUBE, courriel, faux_sites
+
+
+@pytest.fixture(autouse=True)
+def date_figee(monkeypatch):
+    """Les faux flux datent de novembre 2026 : le passage « se croit » le 24/11/2026.
+    Sans cela, les tests échouent dès que les infos dépassent 7 jours (fraîcheur)."""
+    monkeypatch.setattr("veille.robot.maintenant", lambda: MAINTENANT)
+
 
 FLUX = "https://exemple.fr/flux.xml"
 CHAINE = "https://www.youtube.com/feeds/videos.xml?playlist_id=UULF" + "a" * 22

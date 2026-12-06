@@ -1,8 +1,8 @@
 # Veille sur le numérique (robot de collecte)
 
 Un robot gratuit qui suit chaque jour l'actualité de l'IA et du numérique public :
-il lit des flux RSS, des chaînes YouTube et des lettres d'information reçues dans
-Gmail, écarte les doublons et range le reste dans une base Notion. En option, il
+il lit des flux RSS, des chaînes YouTube, des lettres d'information reçues dans
+Gmail et les posts LinkedIn de profils suivis (via Apify), écarte les doublons et range le reste dans une base Notion. En option, il
 ajoute à chaque info une phrase « À retenir » écrite par Mistral. Il ne publie
 rien : la lecture et la décision restent humaines.
 
@@ -15,7 +15,8 @@ Les choix et leurs raisons sont tenus dans [`docs/DECISIONS.md`](docs/DECISIONS.
 ```
 flux RSS ──────────┐
 chaînes YouTube ───┼──> LIRE ──> MÊME FORMAT ──> DOUBLONS ──> Notion « Veille numérique » ──> toi
-lettres (Gmail) ───┘    (une source       (fiche brute)    (mémoire       (statut « À lire »)
+lettres (Gmail) ───┤    (une source
+posts LinkedIn ────┘       (fiche brute)    (mémoire       (statut « À lire »)
                          à la fois)                          SQLite)
                                   └──> bilan de santé (journal + résumé GitHub)
 ```
@@ -48,7 +49,7 @@ python -m veille.robot --essai      # passage d'essai : rien n'est envoyé ni re
    | Titre | Titre | titre de l'info |
    | Lien | URL | article, vidéo, ou e-mail d'origine dans Gmail |
    | Source | Sélection | Mistral AI, Localtis… |
-   | Canal | Sélection | RSS, YouTube, Lettre d'info |
+   | Canal | Sélection | RSS, YouTube, Lettre d'info, LinkedIn |
    | Axe | Sélection | IA et innovation, Numérique public, Confiance et cadre |
    | Publié le | Date | date de publication |
    | Collecté le | Date | date du passage |
@@ -74,6 +75,17 @@ python -m veille.robot --essai      # passage d'essai : rien n'est envoyé ni re
    | `GMAIL_APP_PASSWORD` | mot de passe d'application Google (pas le vrai mot de passe) |
    | `MISTRAL_API_KEY` | facultatif : clé de l'API Mistral, pour la phrase « À retenir » |
    | `SOURCES_TOML` | facultatif : liste privée des sources |
+   | `APIFY_TOKEN` | facultatif : clé de l'API Apify, pour les posts LinkedIn |
+   | `NOTION_PROFILS_ID` | facultatif : identifiant (ou adresse) de la base « Profils LinkedIn — Veille Réseau » |
+
+5. **Posts LinkedIn** (facultatif) : dans la base des profils, cocher « Veille posts »
+   pour chaque profil ou page entreprise à suivre (colonne « Profil LinkedIn » remplie),
+   et partager la base avec l'intégration Notion. Chaque jour, le robot lit environ
+   1/7 de la liste (les profils jamais lus d'abord), via l'acteur Apify
+   `harvestapi/linkedin-profile-posts`, sans cookie ni compte LinkedIn. Il garde les
+   posts qui contiennent un mot-clé ou ont beaucoup de réactions, puis note la date
+   dans « Dernière extraction ». Un passage d'essai ne lit que 3 profils et ne note
+   aucune date. Réglages du tri : bloc `[linkedin]` de `sources.toml`.
 
 4. **Sources** : [`config.exemple/sources.toml`](config.exemple/sources.toml), commenté.
    Chaque source a un axe ; un expéditeur se déclare par domaine, ou par adresse
@@ -95,7 +107,9 @@ de l'exécution.
 | Dépendance compromise | versions figées avec empreintes (`--require-hashes`), pip-audit, Dependabot |
 | Action GitHub détournée | actions épinglées par empreinte (SHA), jeton GitHub en lecture seule |
 | Contenu piégé pour une IA | la collecte n'appelle aucune IA ; pour « À retenir », le texte est encadré comme une donnée, la consigne interdit d'en suivre les instructions, la réponse est réduite à une ligne affichée, jamais exécutée |
-| Droits d'auteur | texte des lettres gardé en privé dans Notion, jamais republié |
+| Droits d'auteur | texte des lettres et des posts gardé en privé dans Notion, jamais republié |
+| Compte LinkedIn bloqué | le compte de Zineb n'est jamais utilisé : Apify lit les posts publics sans cookie |
+| Facture Apify qui s'emballe | plafonds : 10 posts par profil, 30 profils par jour ; pas de réactions ni de commentaires |
 
 ## Organisation du code
 

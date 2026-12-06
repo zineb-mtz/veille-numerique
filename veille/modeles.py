@@ -23,6 +23,7 @@ class Canal(StrEnum):
     RSS = "RSS"
     YOUTUBE = "YouTube"
     LETTRE = "Lettre d'info"
+    LINKEDIN = "LinkedIn"
 
 
 class Axe(StrEnum):

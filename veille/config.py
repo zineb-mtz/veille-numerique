@@ -73,11 +73,50 @@ class Reglages:
     delai_s: float = 20.0
 
 
+MOTS_CLES_LINKEDIN = (
+    "IA",
+    "intelligence artificielle",
+    "collectivité",
+    "collectivités",
+    "service public",
+    "administration",
+    "numérique",
+    "transformation",
+    "données",
+    "data",
+    "cyber",
+    "RGPD",
+    "cloud",
+    "souveraineté",
+    "SIRH",
+    "dématérialisation",
+    "DSI",
+    "agents publics",
+    "usagers",
+    "open source",
+    "France Travail",
+    "DINUM",
+)
+
+
+@dataclass(frozen=True, slots=True)
+class LinkedIn:
+    """Réglages de la lecture des posts LinkedIn (via Apify, sans le compte de Zineb)."""
+
+    mots_cles: tuple[str, ...] = MOTS_CLES_LINKEDIN  # un post gardé contient au moins un de ces mots…
+    reactions_min: int = 100  # … ou a suscité au moins autant de réactions
+    longueur_min: int = 80  # un post plus court (« Bravo ! ») est ignoré
+    max_posts_par_profil: int = 10  # plafond demandé à Apify (coût : environ 2 $ les 1 000 posts)
+    max_profils_par_jour: int = 30  # garde-fou de coût, même si la liste grossit
+    max_par_jour: int = 30  # au plus N posts rangés dans Notion par passage
+
+
 @dataclass(frozen=True, slots=True)
 class Config:
     reglages: Reglages
     flux: tuple[Flux, ...] = field(default_factory=tuple)
     expediteurs: tuple[Expediteur, ...] = field(default_factory=tuple)
+    linkedin: LinkedIn = field(default_factory=LinkedIn)
 
     def expediteur(self, adresse: str) -> Expediteur | None:
         return next((e for e in self.expediteurs if e.reconnait(adresse)), None)
@@ -162,9 +201,34 @@ def lire(donnees: dict[str, Any]) -> Config:
 
     if not flux and not expediteurs:
         erreurs.append("aucune source : ajouter au moins un [[flux]], [[youtube]] ou [[expediteurs]]")
+    linkedin = _linkedin(donnees.get("linkedin", {}), erreurs)
     if erreurs:
         raise ErreurConfig("liste des sources invalide :\n- " + "\n- ".join(erreurs))
-    return Config(reglages, tuple(flux), tuple(expediteurs))
+    return Config(reglages, tuple(flux), tuple(expediteurs), linkedin)
+
+
+def _linkedin(brut: dict[str, Any], erreurs: list[str]) -> LinkedIn:
+    defaut = LinkedIn()
+
+    def entier(cle: str, mini: int, maxi: int) -> int:
+        valeur = brut.get(cle, getattr(defaut, cle))
+        if not isinstance(valeur, int) or isinstance(valeur, bool) or not mini <= valeur <= maxi:
+            erreurs.append(f"[linkedin] « {cle} » : un nombre entier entre {mini} et {maxi} est attendu")
+            return int(getattr(defaut, cle))
+        return valeur
+
+    mots = brut.get("mots_cles", list(defaut.mots_cles))
+    if not isinstance(mots, list) or not all(isinstance(m, str) and m.strip() for m in mots):
+        erreurs.append("[linkedin] « mots_cles » : une liste de mots entre guillemets est attendue")
+        mots = list(defaut.mots_cles)
+    return LinkedIn(
+        mots_cles=tuple(m.strip() for m in mots),
+        reactions_min=entier("reactions_min", 0, 1_000_000),
+        longueur_min=entier("longueur_min", 0, 2000),
+        max_posts_par_profil=entier("max_posts_par_profil", 1, 50),
+        max_profils_par_jour=entier("max_profils_par_jour", 1, 200),
+        max_par_jour=entier("max_par_jour", 1, 200),
+    )
 
 
 def _reglages(brut: dict[str, Any], erreurs: list[str]) -> Reglages:

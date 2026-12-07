@@ -153,6 +153,12 @@ def passage(
                 lecteur_linkedin.noter_lus(bilan.debut.date())
             except (linkedin.ErreurLinkedIn, httpx.HTTPError) as erreur:
                 bilan.noter("LinkedIn · dates", "erreur", masquer(str(erreur))[:200])
+    if lecteur_linkedin is not None and lecteur_linkedin.items and lecteur_linkedin.reglages.contacts:
+        try:
+            _, detail = lecteur_linkedin.contacts(bilan.debut.date())
+            bilan.noter("LinkedIn · profils à suivre", "ok", detail)
+        except (linkedin.ErreurLinkedIn, httpx.HTTPError, ValueError) as erreur:
+            bilan.noter("LinkedIn · profils à suivre", "erreur", masquer(str(erreur))[:200])
     for ligne in bilan.lignes:
         if ligne.source in nouvelles_par_source:
             ligne.detail += f" · {nouvelles_par_source[ligne.source]} nouvelle(s)"

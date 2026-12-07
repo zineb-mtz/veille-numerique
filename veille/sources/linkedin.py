@@ -38,6 +38,7 @@ from .. import notion
 from ..config import LinkedIn as Reglages
 from ..modeles import Axe, Canal, Fiche, extrait
 from ..texte import masquer, nettoyer_lien, normaliser_titre
+from . import contacts as detection
 
 ACTEUR = "harvestapi~linkedin-profile-posts"
 API_APIFY = f"https://api.apify.com/v2/acts/{ACTEUR}/run-sync-get-dataset-items"
@@ -63,6 +64,13 @@ def jeton_apify() -> str:
 def identifiant_profils() -> str:
     """Les 32 caractères de la base des profils, même si on a collé son adresse complète."""
     valeur = os.environ.get("NOTION_PROFILS_ID", "").strip().split("?")[0].rstrip("/").rsplit("/", 1)[-1]
+    trouve = re.search(r"[0-9a-f]{32}$", valeur.replace("-", ""), re.I)
+    return trouve.group(0).lower() if trouve else ""
+
+
+def identifiant_candidatures() -> str:
+    """Base « Suivi Candidatures » (facultative) : employeurs où Zineb a postulé."""
+    valeur = os.environ.get("NOTION_CANDIDATURES_ID", "").strip().split("?")[0].rstrip("/").rsplit("/", 1)[-1]
     trouve = re.search(r"[0-9a-f]{32}$", valeur.replace("-", ""), re.I)
     return trouve.group(0).lower() if trouve else ""
 
@@ -216,6 +224,7 @@ class Lecteur:
         self.reglages = reglages
         self.essai = essai
         self.lus: list[Profil] = []
+        self.items: list[dict[str, Any]] = []
 
     def _notion(self, methode: str, chemin: str, corps: dict[str, Any]) -> dict[str, Any]:
         entetes = {"Authorization": f"Bearer {notion.jeton()}", "Notion-Version": notion.VERSION}
@@ -271,8 +280,11 @@ class Lecteur:
             "includeReposts": False,
             "includeQuotePosts": True,
             "scrapeReactions": False,
-            "scrapeComments": False,
+            "scrapeComments": self.reglages.contacts and self.reglages.commentateurs,
         }
+        if entree["scrapeComments"]:
+            entree["maxComments"] = self.reglages.max_commentaires
+            entree["commentsPostedLimit"] = "week"
         try:
             reponse = self.session.post(
                 API_APIFY,
@@ -302,7 +314,86 @@ class Lecteur:
         items = self.posts(choisis, aujourdhui)
         fiches, ecartes = trier(items, choisis, self.reglages, aujourdhui, collecte_le)
         self.lus = choisis
+        self.items = items
         return fiches, f"{detail} · {len(items)} post(s) reçu(s), {len(fiches)} gardé(s), {ecartes} écarté(s)"
+
+    def _toutes_les_pages(self, base: str, filtre: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+        corps: dict[str, Any] = {"page_size": 100}
+        if filtre:
+            corps["filter"] = filtre
+        pages: list[dict[str, Any]] = []
+        while True:
+            reponse = self._notion("POST", f"/databases/{base}/query", corps)
+            pages += reponse.get("results", [])
+            if not reponse.get("has_more"):
+                return pages
+            corps["start_cursor"] = reponse.get("next_cursor")
+
+    @staticmethod
+    def _texte_propriete(propriete: dict[str, Any]) -> str:
+        morceaux = propriete.get("title") or propriete.get("rich_text") or []
+        return "".join(m.get("plain_text", "") for m in morceaux).strip()
+
+    def employeurs(self) -> list[str]:
+        """Les « Entité » des candidatures envoyées (jamais « À traiter ») ; vide si la base n'est pas branchée."""
+        base = identifiant_candidatures()
+        if not base:
+            return []
+        filtre = {"property": "Statut", "select": {"does_not_equal": "À traiter"}}
+        noms = {
+            self._texte_propriete(p.get("properties", {}).get("Entité", {}))
+            for p in self._toutes_les_pages(base, filtre)
+        }
+        return sorted(n for n in noms if n)
+
+    def contacts(self, aujourdhui: date) -> tuple[list[detection.Contact], str]:
+        """(nouvelles fiches « À suivre » ; détail du bilan). Crée les fiches, sauf en essai."""
+        if not self.reglages.contacts or not self.items:
+            return [], "aucun post lu"
+        noms, liens = set(), set()
+        for page in self._toutes_les_pages(identifiant_profils()):
+            proprietes = page.get("properties", {})
+            noms.add(normaliser_titre(self._texte_propriete(proprietes.get("Nom", {}))))
+            liens.add(adresse_profil(proprietes.get("Profil LinkedIn", {}).get("url") or ""))
+        noms.discard("")
+        liens.discard("")
+        employeurs = self.employeurs()
+        trouvees = detection.personnes(self.items)
+        nouveaux = detection.selectionner(
+            trouvees,
+            noms,
+            liens,
+            self.reglages.cabinets,
+            employeurs,
+            self.reglages.ignorer,
+            self.reglages.max_contacts_par_jour,
+        )
+        detail = f"{len(trouvees)} personne(s) vue(s), {len(nouveaux)} nouveau(x) profil(s) à suivre"
+        if not identifiant_candidatures():
+            detail += " (employeurs non vérifiés : base des candidatures non branchée)"
+        if self.essai:
+            return nouveaux, detail + " (essai : rien créé)"
+        for contact in nouveaux:
+            self._notion("POST", "/pages", self._page_contact(contact, aujourdhui))
+        return nouveaux, detail
+
+    @staticmethod
+    def _page_contact(contact: detection.Contact, aujourdhui: date) -> dict[str, Any]:
+        def texte(valeur: str) -> dict[str, Any]:
+            return {"rich_text": [{"text": {"content": valeur}}] if valeur else []}
+
+        return {
+            "parent": {"database_id": identifiant_profils()},
+            "properties": {
+                "Nom": {"title": [{"text": {"content": contact.nom[:200]}}]},
+                "Action": {"select": {"name": "À suivre"}},
+                "Organisation": texte(contact.organisation),
+                "Poste actuel": texte(contact.poste),
+                "Profil LinkedIn": {"url": contact.url},
+                "Raison du suivi": texte(contact.raison),
+                "Date ajout": {"date": {"start": aujourdhui.isoformat()}},
+            },
+        }
 
     def noter_lus(self, aujourdhui: date) -> None:
         """Écrit la date du jour dans « Dernière extraction » des profils lus (jamais en essai)."""

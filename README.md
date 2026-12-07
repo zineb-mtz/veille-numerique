@@ -77,6 +77,7 @@ python -m veille.robot --essai      # passage d'essai : rien n'est envoyé ni re
    | `SOURCES_TOML` | facultatif : liste privée des sources |
    | `APIFY_TOKEN` | facultatif : clé de l'API Apify, pour les posts LinkedIn |
    | `NOTION_PROFILS_ID` | facultatif : identifiant (ou adresse) de la base « Profils LinkedIn — Veille Réseau » |
+   | `NOTION_CANDIDATURES_ID` | facultatif : identifiant (ou adresse) de la base « Suivi Candidatures » (employeurs où tu as postulé) |
 
 5. **Posts LinkedIn** (facultatif) : dans la base des profils, cocher « Veille posts »
    pour chaque profil ou page entreprise à suivre (colonne « Profil LinkedIn » remplie),
@@ -86,6 +87,14 @@ python -m veille.robot --essai      # passage d'essai : rien n'est envoyé ni re
    posts qui contiennent un mot-clé ou ont beaucoup de réactions, puis note la date
    dans « Dernière extraction ». Un passage d'essai ne lit que 3 profils et ne note
    aucune date. Réglages du tri : bloc `[linkedin]` de `sources.toml`.
+
+6. **Profils à suivre** (facultatif, actif par défaut) : parmi les auteurs et les
+   commentateurs de ces posts, le robot repère ceux dont le titre LinkedIn les relie
+   à une cible (collectivité, DSI publique, conseil public, employeur où tu as postulé)
+   et crée une fiche « À suivre » dans la base des profils (Nom, Organisation, Poste
+   actuel, Profil LinkedIn, Raison du suivi, Date ajout). Jamais de doublon (même nom
+   ou même lien), 10 fiches par jour au plus, rien en essai. Pour les employeurs,
+   partager aussi la base « Suivi Candidatures » avec l'intégration.
 
 4. **Sources** : [`config.exemple/sources.toml`](config.exemple/sources.toml), commenté.
    Chaque source a un axe ; un expéditeur se déclare par domaine, ou par adresse

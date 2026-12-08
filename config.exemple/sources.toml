@@ -139,3 +139,13 @@ max_posts_par_profil = 10    # plafond demandé à Apify par profil
 max_profils_par_jour = 30    # garde-fou de coût
 max_par_jour = 30            # au plus N posts rangés dans Notion par jour
 # mots_cles = ["IA", "collectivité", "cyber"]   # facultatif : remplace la liste par défaut
+
+# Profils à suivre : auteurs et commentateurs liés aux cibles (collectivités, DSI
+# publiques, conseil public, employeurs où tu as postulé) deviennent des fiches
+# « À suivre » dans la base des profils, sans doublon (même nom ou même lien).
+contacts = true              # false pour désactiver
+commentateurs = true         # demander aussi les commentaires à Apify (coût en plus)
+max_commentaires = 5         # commentaires demandés par post
+max_contacts_par_jour = 10   # au plus N nouvelles fiches par jour
+# ignorer = ["Prénom Nom"]   # noms jamais ajoutés (le tien, par exemple)
+# cabinets = ["Espelia", "Mensia"]   # facultatif : remplace la liste des cabinets de conseil public

@@ -7,8 +7,9 @@ Déroulé :
   1. lire et vérifier la liste des sources (arrêt immédiat si elle est fausse) ;
   2. lire chaque flux RSS / YouTube, l'un après l'autre ;
   3. lire les lettres d'information du libellé Gmail ;
-  4. écarter les doublons, ranger le reste dans Notion ;
-  5. publier le bilan de santé.
+  4. lire les posts LinkedIn des profils suivis (via Apify, rotation sur 7 jours) ;
+  5. écarter les doublons, ranger le reste dans Notion ;
+  6. publier le bilan de santé.
 
 Aucune IA ici : la collecte est mécanique et gratuite (décision D3).
 """
@@ -25,11 +26,11 @@ import httpx
 
 from . import config as configuration
 from . import notion, reseau, resume
-from .memoire import TITRE_MIN, Memoire
-from .modeles import Canal, Fiche
+from .memoire import SANS_TITRE, TITRE_MIN, Memoire
+from .modeles import Fiche
 from .sante import Bilan
 from .sources import flux as lecteur_flux
-from .sources import gmail
+from .sources import gmail, linkedin
 from .texte import maintenant, masquer, normaliser_titre
 
 DONNEES = configuration.RACINE / "donnees"
@@ -75,6 +76,7 @@ def passage(
     boite: notion.Boite | None,
     lire_boite: gmail.LireBoite | None = None,
     resumeur: resume.Resumeur | None = None,
+    lecteur_linkedin: linkedin.Lecteur | None = None,
 ) -> Bilan:
     """Un passage complet. `boite` vaut None en mode essai. Testable avec de faux sites et une fausse boîte."""
     bilan = Bilan(debut=maintenant(), essai=boite is None)
@@ -86,6 +88,14 @@ def passage(
 
     a_traiter: list[tuple[str, Fiche]] = [(url, f) for url, (fiches, _) in par_flux.items() for f in fiches]
     a_traiter += [("gmail", f) for f in lettres]
+    if lecteur_linkedin is not None:
+        try:
+            posts, detail = lecteur_linkedin.collecter(bilan.debut.date(), bilan.debut)
+            bilan.noter("LinkedIn (Apify)", "ok", detail)
+            a_traiter += [("linkedin", f) for f in posts]
+        except (linkedin.ErreurLinkedIn, httpx.HTTPError, ValueError) as erreur:
+            lecteur_linkedin.lus = []  # rien n'est marqué « lu » : les profils seront relus demain
+            bilan.noter("LinkedIn (Apify)", "erreur", masquer(str(erreur))[:200])
     incomplets: set[str] = set()  # flux dont une info n'a pas pu être rangée
     vus_ce_passage: set[str] = set()
     titres_ce_passage: set[str] = set()
@@ -96,7 +106,7 @@ def passage(
         if (
             fiche.identifiant in vus_ce_passage
             or memoire.deja_vue(fiche)
-            or (fiche.canal is not Canal.LETTRE and len(titre) >= TITRE_MIN and titre in titres_ce_passage)
+            or (fiche.canal not in SANS_TITRE and len(titre) >= TITRE_MIN and titre in titres_ce_passage)
         ):
             bilan.doublons += 1
             continue
@@ -137,6 +147,11 @@ def passage(
             elif etag or modifie_le:
                 memoire.noter_validateurs(url, etag, modifie_le)
         memoire.menage()
+        if lecteur_linkedin is not None and "linkedin" not in incomplets and not bilan.erreur_rangement:
+            try:
+                lecteur_linkedin.noter_lus(bilan.debut.date())
+            except (linkedin.ErreurLinkedIn, httpx.HTTPError) as erreur:
+                bilan.noter("LinkedIn · dates", "erreur", masquer(str(erreur))[:200])
     for ligne in bilan.lignes:
         if ligne.source in nouvelles_par_source:
             ligne.detail += f" · {nouvelles_par_source[ligne.source]} nouvelle(s)"
@@ -164,7 +179,8 @@ def main(argv: list[str] | None = None) -> int:
         with reseau.client(cfg.reglages.delai_s) as session:
             boite = None if essai else notion.Boite(session)
             resumeur = resume.Resumeur(session) if boite is not None and resume.configure() else None
-            bilan = passage(cfg, session, memoire, boite, resumeur=resumeur)
+            lecteur = linkedin.Lecteur(session, cfg.linkedin, essai=boite is None) if linkedin.configure() else None
+            bilan = passage(cfg, session, memoire, boite, resumeur=resumeur, lecteur_linkedin=lecteur)
     finally:
         memoire.fermer()
     bilan.publier(DONNEES)

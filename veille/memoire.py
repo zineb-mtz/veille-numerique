@@ -14,9 +14,9 @@ Bases techniques :
 Deux filtres de doublons, dans l'ordre :
   1. même identifiant (lien nettoyé, ou identifiant de l'e-mail) ;
   2. même titre normalisé vu dans les 30 derniers jours, pour les flux et
-     vidéos seulement (le même article repris par deux sites). Les lettres ne
-     sont pas comparées sur leur titre : « La lettre de la semaine » revient
-     chaque semaine avec un contenu différent.
+     vidéos seulement (le même article repris par deux sites). Les lettres et
+     les posts LinkedIn ne sont pas comparés sur leur titre : « La lettre de la
+     semaine » revient chaque semaine avec un contenu différent.
 """
 
 from __future__ import annotations
@@ -31,6 +31,7 @@ from .texte import normaliser_titre
 FENETRE_TITRE_JOURS = 30
 TITRE_MIN = 20  # un titre très court (« Édito ») n'est pas assez distinctif pour dédoublonner
 OUBLI_JOURS = 365
+SANS_TITRE = frozenset({Canal.LETTRE, Canal.LINKEDIN})  # dédoublonnés sur leur identifiant seulement
 
 
 class Memoire:
@@ -69,13 +70,13 @@ class Memoire:
         if self.base.execute("SELECT 1 FROM vues WHERE identifiant = ?", (fiche.identifiant,)).fetchone():
             return True
         titre = normaliser_titre(fiche.titre)
-        if fiche.canal is Canal.LETTRE or len(titre) < TITRE_MIN:
+        if fiche.canal in SANS_TITRE or len(titre) < TITRE_MIN:
             return False
         depuis = (datetime.now(UTC) - timedelta(days=FENETRE_TITRE_JOURS)).isoformat()
         return (
             self.base.execute(
-                "SELECT 1 FROM vues WHERE titre = ? AND canal != ? AND vue_le >= ?",
-                (titre, Canal.LETTRE.value, depuis),
+                "SELECT 1 FROM vues WHERE titre = ? AND canal NOT IN (?, ?) AND vue_le >= ?",
+                (titre, Canal.LETTRE.value, Canal.LINKEDIN.value, depuis),
             ).fetchone()
             is not None
         )

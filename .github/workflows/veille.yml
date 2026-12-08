@@ -4,7 +4,7 @@ name: Veille numérique
 on:
   schedule:
     # GitHub compte en heure UTC : 5h UTC = 6h à Paris en hiver (7h en été).
-    # Après la démo du 1er décembre : passer à "0 5 * * 0" (le dimanche seulement, décision D7).
+    # Reste quotidien : les posts LinkedIn sont lus par rotation, 1/7 des profils par jour (décision D12).
     - cron: "17 4 * * *"   # 5 h 17 à Paris (hiver) ; minute décalée : GitHub retarde ou saute souvent les passages à l'heure pile
   workflow_dispatch:      # bouton « Run workflow » pour lancer un passage à la main
     inputs:
@@ -25,7 +25,7 @@ concurrency:
 jobs:
   passage:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15  # Apify peut mettre jusqu'à 5 minutes
     steps:
       # Actions épinglées par empreinte (SHA) : une version ne peut pas être modifiée en douce.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -59,6 +59,8 @@ jobs:
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}  # facultatif : phrase « À retenir »
+          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}            # facultatif : posts LinkedIn
+          NOTION_PROFILS_ID: ${{ secrets.NOTION_PROFILS_ID }}  # base « Profils LinkedIn — Veille Réseau »
           ESSAI: ${{ inputs.essai && '--essai' || '' }}
         run: python -m veille.robot $ESSAI
 

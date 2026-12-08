@@ -99,6 +99,27 @@ MOTS_CLES_LINKEDIN = (
 )
 
 
+CABINETS_PUBLICS = (
+    "Espelia",
+    "Mensia",
+    "Calia Conseil",
+    "Ressources Consultants Finances",
+    "Klopfer",
+    "Stratorg",
+    "Citexia",
+    "Partenaires Finances Locales",
+    "Wavestone",
+    "Onepoint",
+    "Sopra Steria Next",
+    "Capgemini Invent",
+    "Kurt Salmon",
+    "Eurogroup Consulting",
+    "Adetem",
+    "Seban",
+    "Grant Thornton Secteur Public",
+)
+
+
 @dataclass(frozen=True, slots=True)
 class LinkedIn:
     """Réglages de la lecture des posts LinkedIn (via Apify, sans le compte de Zineb)."""
@@ -109,6 +130,13 @@ class LinkedIn:
     max_posts_par_profil: int = 10  # plafond demandé à Apify (coût : environ 2 $ les 1 000 posts)
     max_profils_par_jour: int = 30  # garde-fou de coût, même si la liste grossit
     max_par_jour: int = 30  # au plus N posts rangés dans Notion par passage
+    # Détection de profils à suivre (auteurs et commentateurs liés aux cibles de Zineb)
+    contacts: bool = True  # créer des fiches « À suivre » dans la base des profils
+    commentateurs: bool = True  # demander aussi les commentaires à Apify (coût en plus)
+    max_commentaires: int = 5  # commentaires demandés par post
+    max_contacts_par_jour: int = 10  # au plus N nouvelles fiches par passage
+    cabinets: tuple[str, ...] = CABINETS_PUBLICS  # cabinets de conseil public reconnus d'office
+    ignorer: tuple[str, ...] = ()  # noms jamais ajoutés (ex. son propre nom)
 
 
 @dataclass(frozen=True, slots=True)
@@ -217,17 +245,33 @@ def _linkedin(brut: dict[str, Any], erreurs: list[str]) -> LinkedIn:
             return int(getattr(defaut, cle))
         return valeur
 
-    mots = brut.get("mots_cles", list(defaut.mots_cles))
-    if not isinstance(mots, list) or not all(isinstance(m, str) and m.strip() for m in mots):
-        erreurs.append("[linkedin] « mots_cles » : une liste de mots entre guillemets est attendue")
-        mots = list(defaut.mots_cles)
+    def liste(cle: str) -> tuple[str, ...]:
+        valeur = brut.get(cle, list(getattr(defaut, cle)))
+        if not isinstance(valeur, list) or not all(isinstance(m, str) and m.strip() for m in valeur):
+            erreurs.append(f"[linkedin] « {cle} » : une liste de mots entre guillemets est attendue")
+            return tuple(getattr(defaut, cle))
+        return tuple(m.strip() for m in valeur)
+
+    def booleen(cle: str) -> bool:
+        valeur = brut.get(cle, getattr(defaut, cle))
+        if not isinstance(valeur, bool):
+            erreurs.append(f"[linkedin] « {cle} » : true ou false est attendu")
+            return bool(getattr(defaut, cle))
+        return valeur
+
     return LinkedIn(
-        mots_cles=tuple(m.strip() for m in mots),
+        mots_cles=liste("mots_cles"),
         reactions_min=entier("reactions_min", 0, 1_000_000),
         longueur_min=entier("longueur_min", 0, 2000),
         max_posts_par_profil=entier("max_posts_par_profil", 1, 50),
         max_profils_par_jour=entier("max_profils_par_jour", 1, 200),
         max_par_jour=entier("max_par_jour", 1, 200),
+        contacts=booleen("contacts"),
+        commentateurs=booleen("commentateurs"),
+        max_commentaires=entier("max_commentaires", 1, 50),
+        max_contacts_par_jour=entier("max_contacts_par_jour", 1, 100),
+        cabinets=liste("cabinets"),
+        ignorer=liste("ignorer") if brut.get("ignorer") else (),
     )
 
 

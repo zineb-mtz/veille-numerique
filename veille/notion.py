@@ -4,8 +4,12 @@ Colonnes attendues (noms exacts) : Titre (titre) · Lien (URL) · Source (sélec
 · Canal (sélection) · Axe (sélection) · Publié le (date) · Collecté le (date)
 · Extrait (texte) · Statut (sélection) · Identifiant (texte).
 
-Pour une lettre d'information, le texte complet et la liste des liens cités
-vont dans le corps de la page. Ce contenu reste privé : il n'est jamais republié.
+Corps de la page (ce qu'affiche la vue « À lire » en mode flux) :
+  1. un encadré « À retenir » avec un pictogramme du thème (aussi icône de la page),
+     pour comprendre l'info en une seconde ;
+  2. le texte reçu et les liens cités, repliés (titres dépliables), pour ne pas
+     noyer l'encadré. Ce contenu reste privé : il n'est jamais republié.
+La vignette fournie par la source (flux, YouTube) devient la couverture de la page.
 
 Ce module est isolé exprès : le jour de la migration vers Obsidian, seul ce
 fichier sera remplacé (décision D5).
@@ -74,6 +78,59 @@ def _titre(valeur: str) -> dict[str, object]:
     return {"object": "block", "type": "heading_3", "heading_3": {"rich_text": _texte(valeur)}}
 
 
+def _titre_repliable(valeur: str, enfants: list[dict[str, object]]) -> dict[str, object]:
+    """Titre dépliable : son contenu est caché tant qu'on ne clique pas dessus (100 enfants au plus)."""
+    titre = {"rich_text": _texte(valeur), "is_toggleable": True, "children": enfants[:MAX_BLOCS]}
+    return {"object": "block", "type": "heading_3", "heading_3": titre}
+
+
+COULEUR_AXE = {
+    "IA et innovation": "purple_background",
+    "Numérique public": "blue_background",
+    "Confiance et cadre": "yellow_background",
+}
+PICTO_AXE = {"IA et innovation": "💡", "Numérique public": "🏛️", "Confiance et cadre": "🛡️"}
+
+# Pictogramme du thème : première règle dont un mot apparaît dans le titre ou la phrase « À retenir ».
+# Mots entourés de \b : « IA » ne doit pas être trouvé dans « social ».
+THEMES: tuple[tuple[str, str], ...] = (
+    ("🔐", r"cyber|ransomware|rançongiciel|faille|piratage|nis ?2|anssi|fuite de données"),
+    ("⚖️", r"rgpd|cnil|\bai act\b|règlement|décret|\bloi\b|juridique|conformité|sénat|assemblée|députés"),
+    ("💶", r"budget|milliard|million|financ|dotation|fctva|fiscal|plf|plfss|€|euros?\b"),
+    ("♿", r"accessibilit|handicap|inclusion|rgaa"),
+    ("🤖", r"\bia\b|intelligence artificielle|\bllm\b|chatgpt|mistral|openai|claude|gemini|modèle|agent"),
+    ("📊", r"\bdata\b|données|open ?data|baromètre|statistique"),
+    ("☁️", r"cloud|souverain|hébergement|serveur"),
+    ("👤", r"nomination|nommée?|succède|prend la tête|nouveau directeur|nouvelle directrice"),
+    ("📅", r"save the date|forum|congrès|salon|webinaire|rencontres|candidatez|appel à projets"),
+    ("📑", r"rapport|étude|enquête|guide"),
+)
+
+
+def picto(fiche: Fiche) -> str:
+    """Le pictogramme qui dit le thème de l'info d'un coup d'œil (fonction pure)."""
+    phrase = fiche.a_retenir.lower()
+    if phrase.startswith("hors sujet"):
+        return "🚫"
+    if phrase.startswith("texte trop mince"):
+        return "🫥"
+    cible = f"{fiche.titre} {fiche.a_retenir}".lower()
+    for emoji, motif in THEMES:
+        if re.search(motif, cible):
+            return emoji
+    return PICTO_AXE.get(fiche.axe.value, "📰")
+
+
+def _encadre(fiche: Fiche, emoji: str) -> dict[str, object]:
+    texte = fiche.a_retenir or fiche.extrait or fiche.titre
+    contenu = {
+        "rich_text": [{"text": {"content": texte[:TAILLE_TEXTE]}, "annotations": {"bold": bool(fiche.a_retenir)}}],
+        "icon": {"type": "emoji", "emoji": emoji},
+        "color": COULEUR_AXE.get(fiche.axe.value, "gray_background"),
+    }
+    return {"object": "block", "type": "callout", "callout": contenu}
+
+
 def _puce_lien(adresse: str) -> dict[str, object]:
     texte = {"text": {"content": adresse[:TAILLE_TEXTE], "link": {"url": adresse}}}
     return {"object": "block", "type": "bulleted_list_item", "bulleted_list_item": {"rich_text": [texte]}}
@@ -116,20 +173,29 @@ def page(fiche: Fiche, base_id: str) -> dict[str, object]:
     if fiche.publie_le:
         proprietes["Publié le"] = {"date": {"start": fiche.publie_le.isoformat()}}
 
-    blocs: list[dict[str, object]] = []
+    emoji = picto(fiche)
+    blocs: list[dict[str, object]] = [_encadre(fiche, emoji)]
     if fiche.texte:
-        blocs.append(_titre("Texte reçu (privé, ne pas republier tel quel)"))
-        blocs += [_paragraphe(m) for m in _morceaux(fiche.texte)]
-    elif fiche.extrait:
+        morceaux = [_paragraphe(m) for m in _morceaux(fiche.texte)]
+        if len(morceaux) > MAX_BLOCS:
+            morceaux = morceaux[: MAX_BLOCS - 1] + [
+                _paragraphe("… texte tronqué : voir l'e-mail d'origine (colonne Lien).")
+            ]
+        blocs.append(_titre_repliable("Texte reçu (privé, ne pas republier tel quel)", morceaux))
+    elif fiche.extrait and fiche.a_retenir:
         blocs.append(_paragraphe(fiche.extrait))
     if fiche.liens_cites:
-        place = MAX_BLOCS - len(blocs) - 1
-        if place > 0:
-            blocs.append(_titre("Liens cités (non ouverts par le robot)"))
-            blocs += [_puce_lien(lien) for lien in fiche.liens_cites[:place]]
-    if len(blocs) > MAX_BLOCS:
-        blocs = blocs[: MAX_BLOCS - 1] + [_paragraphe("… texte tronqué : voir l'e-mail d'origine (colonne Lien).")]
-    return {"parent": {"database_id": base_id}, "properties": proprietes, "children": blocs}
+        puces = [_puce_lien(lien) for lien in fiche.liens_cites[:MAX_BLOCS]]
+        blocs.append(_titre_repliable("Liens cités (non ouverts par le robot)", puces))
+    corps: dict[str, object] = {
+        "parent": {"database_id": base_id},
+        "icon": {"type": "emoji", "emoji": emoji},
+        "properties": proprietes,
+        "children": blocs,
+    }
+    if fiche.image:
+        corps["cover"] = {"type": "external", "external": {"url": fiche.image}}
+    return corps
 
 
 class Boite:

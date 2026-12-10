@@ -7,7 +7,10 @@ Colonnes attendues (noms exacts) : Titre (titre) · Lien (URL) · Source (sélec
 Corps de la page (ce qu'affiche la vue « À lire » en mode flux) :
   1. un encadré « À retenir » avec un pictogramme du thème (aussi icône de la page),
      pour comprendre l'info en une seconde ;
-  2. le texte reçu et les liens cités, repliés (titres dépliables), pour ne pas
+  2. un paragraphe « Contexte » (qui est l'acteur, antécédents, échos LinkedIn) ;
+     tant que la tâche du matin ne les a pas écrits, l'encadré et le contexte portent
+     des repères fixes (ATTENTE_…) qu'elle remplace ;
+  3. le texte reçu (ou l'extrait du flux) et les liens cités, repliés (titres dépliables), pour ne pas
      noyer l'encadré. Ce contenu reste privé : il n'est jamais republié.
 La vignette fournie par la source (flux, YouTube) devient la couverture de la page.
 
@@ -134,10 +137,15 @@ def decouper(phrase: str) -> tuple[str, str]:
     return (fait, implication) if separateur and fait else (phrase, "")
 
 
+# Repères fixes : la tâche du matin (Claude) les remplace par la phrase « À retenir » et par le contexte.
+ATTENTE_A_RETENIR = "⏳ À retenir : en attente"
+ATTENTE_CONTEXTE = "🔎 Contexte : en attente"
+
+
 def _encadre(fiche: Fiche, emoji: str) -> dict[str, object]:
-    texte = decouper(fiche.a_retenir)[0] if fiche.a_retenir else (fiche.extrait or fiche.titre)
+    texte = decouper(fiche.a_retenir)[0] if fiche.a_retenir else ATTENTE_A_RETENIR
     contenu = {
-        "rich_text": [{"text": {"content": texte[:TAILLE_TEXTE]}, "annotations": {"bold": bool(fiche.a_retenir)}}],
+        "rich_text": [{"text": {"content": texte[:TAILLE_TEXTE]}, "annotations": {"bold": True}}],
         "icon": {"type": "emoji", "emoji": emoji},
         "color": COULEUR_AXE.get(fiche.axe.value, "gray_background"),
     }
@@ -187,16 +195,15 @@ def page(fiche: Fiche, base_id: str) -> dict[str, object]:
         proprietes["Publié le"] = {"date": {"start": fiche.publie_le.isoformat()}}
 
     emoji = picto(fiche)
-    blocs: list[dict[str, object]] = [_encadre(fiche, emoji)]
-    if fiche.texte:
-        morceaux = [_paragraphe(m) for m in _morceaux(fiche.texte)]
+    blocs: list[dict[str, object]] = [_encadre(fiche, emoji), _paragraphe(ATTENTE_CONTEXTE)]
+    texte = fiche.texte or fiche.extrait
+    if texte:
+        morceaux = [_paragraphe(m) for m in _morceaux(texte)]
         if len(morceaux) > MAX_BLOCS:
             morceaux = morceaux[: MAX_BLOCS - 1] + [
                 _paragraphe("… texte tronqué : voir l'e-mail d'origine (colonne Lien).")
             ]
         blocs.append(_titre_repliable("Texte reçu (privé, ne pas republier tel quel)", morceaux))
-    elif fiche.extrait and fiche.a_retenir:
-        blocs.append(_paragraphe(fiche.extrait))
     if fiche.liens_cites:
         puces = [_puce_lien(lien) for lien in fiche.liens_cites[:MAX_BLOCS]]
         blocs.append(_titre_repliable("Liens cités (non ouverts par le robot)", puces))

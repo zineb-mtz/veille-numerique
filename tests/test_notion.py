@@ -125,10 +125,11 @@ def test_encadre_a_retenir_et_picto():
     encadre = page["children"][0]
     assert encadre["type"] == "callout"
     assert encadre["callout"]["rich_text"][0]["text"]["content"].startswith("Le Sénat")
-    assert page["icon"] == {"type": "emoji", "emoji": "⚖️"}  # « Sénat » passe avant « budget »
+    assert page["icon"] == {"type": "emoji", "emoji": "💶"}
     assert notion.picto(replace(FICHE, titre="Une cyberattaque")) == "🔐"
     assert notion.picto(replace(FICHE, titre="Réforme sociale")) == "💡"  # « IA » pas trouvé dans « sociale »
     assert notion.picto(replace(FICHE, a_retenir="Hors sujet : robotique.")) == "🚫"
+    assert notion.picto(replace(FICHE, titre="Former les agents publics")) == "💡"  # « agents » seul n'est pas l'IA
 
 
 def test_texte_replie_et_couverture():

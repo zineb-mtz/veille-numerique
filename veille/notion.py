@@ -94,15 +94,18 @@ PICTO_AXE = {"IA et innovation": "💡", "Numérique public": "🏛️", "Confia
 # Pictogramme du thème : première règle dont un mot apparaît dans le titre ou la phrase « À retenir ».
 # Mots entourés de \b : « IA » ne doit pas être trouvé dans « social ».
 THEMES: tuple[tuple[str, str], ...] = (
-    ("🔐", r"cyber|ransomware|rançongiciel|faille|piratage|nis ?2|anssi|fuite de données"),
-    ("⚖️", r"rgpd|cnil|\bai act\b|règlement|décret|\bloi\b|juridique|conformité|sénat|assemblée|députés"),
-    ("💶", r"budget|milliard|million|financ|dotation|fctva|fiscal|plf|plfss|€|euros?\b"),
+    (
+        "🔐",
+        r"cyber|ransomware|rançongiciel|faille|vulnérabilit|piratage|nis ?2|anssi|fuites? de données|vols? de données",
+    ),
+    ("🤖", r"\bia\b|intelligence artificielle|\bllm\b|chatgpt|mistral|openai|claude|gemini|agents? ia|agentique"),
+    ("💶", r"budget|milliard|millions? d|financ|dotation|fctva|fiscal|\bplf|€"),
+    ("⚖️", r"rgpd|cnil|\bai act\b|décret|\bloi\b|juridique|conformité|sénat|assemblée|députés"),
     ("♿", r"accessibilit|handicap|inclusion|rgaa"),
-    ("🤖", r"\bia\b|intelligence artificielle|\bllm\b|chatgpt|mistral|openai|claude|gemini|modèle|agent"),
     ("📊", r"\bdata\b|données|open ?data|baromètre|statistique"),
-    ("☁️", r"cloud|souverain|hébergement|serveur"),
+    ("☁️", r"cloud|souverain|hébergement|datacenter|centres? de données"),
     ("👤", r"nomination|nommée?|succède|prend la tête|nouveau directeur|nouvelle directrice"),
-    ("📅", r"save the date|forum|congrès|salon|webinaire|rencontres|candidatez|appel à projets"),
+    ("📅", r"save the date|forum|congrès|salon|webinaire|rencontres?\b|candidatez|appel à projets"),
     ("📑", r"rapport|étude|enquête|guide"),
 )
 

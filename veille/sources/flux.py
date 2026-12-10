@@ -67,6 +67,18 @@ def _lien(element: Element) -> str:
     return ""
 
 
+def _image(element: Element) -> str:
+    """Vignette de l'entrée : media:thumbnail, media:content ou enclosure de type image (https seulement)."""
+    for enfant in element.iter():
+        nom = _local(enfant.tag)
+        adresse = (enfant.get("url") or "").strip()
+        if not adresse.startswith("https://"):
+            continue
+        if nom == "thumbnail" or (nom in {"content", "enclosure"} and enfant.get("type", "image").startswith("image")):
+            return adresse
+    return ""
+
+
 def _entrees(racine: Element) -> Iterable[Element]:
     return (e for e in racine.iter() if _local(e.tag) in {"item", "entry"})
 
@@ -103,6 +115,7 @@ def lire(contenu: bytes, flux: Flux, collecte_le: datetime, fraicheur_jours: int
                 collecte_le=collecte_le,
                 extrait=extrait(resume),
                 cle=lien,
+                image=_image(entree),
             )
         )
     # Certains flux ne sont pas triés par date (OpenAI) : on trie nous-mêmes, plus récent d'abord.

@@ -51,6 +51,7 @@ class Fiche:
     liens_cites: tuple[str, ...] = field(default_factory=tuple)  # liens trouvés dans une lettre, jamais ouverts
     cle: str = ""  # identité stable de l'info, sert au dédoublonnage
     a_retenir: str = ""  # phrase « À retenir » écrite par Mistral (facultatif, voir resume.py)
+    image: str = ""  # vignette fournie par la source (flux, YouTube), affichée en couverture Notion
 
     @property
     def identifiant(self) -> str:

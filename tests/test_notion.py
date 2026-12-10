@@ -57,7 +57,10 @@ def test_lettre_longue_decoupee_et_bornee():
     page = notion.page(lettre, "base")
     blocs = page["children"]
     assert len(blocs) <= notion.MAX_BLOCS
-    assert all(len(json.dumps(b)) < 4000 for b in blocs)  # aucun bloc au-delà de la limite Notion
+    enfants = [e for b in blocs for e in b.get("heading_3", {}).get("children", [])]
+    assert all(len(json.dumps(e)) < 4000 for e in enfants)  # aucun bloc au-delà de la limite Notion
+    assert all(len(b["heading_3"]["children"]) <= notion.MAX_BLOCS for b in blocs if "heading_3" in b)
+    assert len(json.dumps(page)) < 500_000  # taille maximale d'un envoi Notion
     assert page["properties"]["Lien"] == {"url": None}
 
 
@@ -112,3 +115,39 @@ def test_virgule_retiree_de_la_source():
 
     page = notion.page(replace(FICHE, source="Banque, Territoires"), "base")
     assert page["properties"]["Source"] == {"select": {"name": "Banque  Territoires"}}
+
+
+def test_encadre_a_retenir_et_picto():
+    from dataclasses import replace
+
+    fiche = replace(FICHE, titre="Budget 2027", a_retenir="Le Sénat réduit la ponction : marge pour investir.")
+    page = notion.page(fiche, "base")
+    encadre = page["children"][0]
+    assert encadre["type"] == "callout"
+    assert encadre["callout"]["rich_text"][0]["text"]["content"].startswith("Le Sénat")
+    assert page["icon"] == {"type": "emoji", "emoji": "💶"}
+    assert notion.picto(replace(FICHE, titre="Une cyberattaque")) == "🔐"
+    assert notion.picto(replace(FICHE, titre="Réforme sociale")) == "💡"  # « IA » pas trouvé dans « sociale »
+    assert notion.picto(replace(FICHE, a_retenir="Hors sujet : robotique.")) == "🚫"
+    assert notion.picto(replace(FICHE, titre="Former les agents publics")) == "💡"  # « agents » seul n'est pas l'IA
+
+
+def test_texte_replie_et_couverture():
+    from dataclasses import replace
+
+    lettre = replace(
+        FICHE, texte="ligne\n" * 10, liens_cites=("https://a.fr/x",), image="https://i.ytimg.com/vi/a/hq.jpg"
+    )
+    page = notion.page(lettre, "base")
+    types = [b["type"] for b in page["children"]]
+    assert types == ["callout", "heading_3", "heading_3"]
+    assert page["children"][1]["heading_3"]["is_toggleable"] is True
+    assert page["cover"]["external"]["url"].startswith("https://")
+
+
+def test_decouper():
+    assert notion.decouper("Budget 2027 : l'AMF chiffre 7,7 Md€ : forte contrainte.") == (
+        "Budget 2027 : l'AMF chiffre 7,7 Md€",
+        "forte contrainte.",
+    )
+    assert notion.decouper("Texte sans implication.") == ("Texte sans implication.", "")

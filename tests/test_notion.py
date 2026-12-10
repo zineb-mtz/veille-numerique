@@ -142,3 +142,11 @@ def test_texte_replie_et_couverture():
     assert types == ["callout", "heading_3", "heading_3"]
     assert page["children"][1]["heading_3"]["is_toggleable"] is True
     assert page["cover"]["external"]["url"].startswith("https://")
+
+
+def test_decouper():
+    assert notion.decouper("Budget 2027 : l'AMF chiffre 7,7 Md€ : forte contrainte.") == (
+        "Budget 2027 : l'AMF chiffre 7,7 Md€",
+        "forte contrainte.",
+    )
+    assert notion.decouper("Texte sans implication.") == ("Texte sans implication.", "")

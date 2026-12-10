@@ -121,8 +121,18 @@ def picto(fiche: Fiche) -> str:
     return PICTO_AXE.get(fiche.axe.value, "📰")
 
 
+def decouper(phrase: str) -> tuple[str, str]:
+    """« Le fait : ce que ça implique » -> (fait, implication). Coupe au dernier « : ».
+
+    Même règle que la formule Notion « Implication » : le fait seul va dans l'encadré,
+    l'implication s'affiche dans sa propre colonne (pas de doublon sur la carte).
+    """
+    fait, separateur, implication = phrase.rpartition(" : ")
+    return (fait, implication) if separateur and fait else (phrase, "")
+
+
 def _encadre(fiche: Fiche, emoji: str) -> dict[str, object]:
-    texte = fiche.a_retenir or fiche.extrait or fiche.titre
+    texte = decouper(fiche.a_retenir)[0] if fiche.a_retenir else (fiche.extrait or fiche.titre)
     contenu = {
         "rich_text": [{"text": {"content": texte[:TAILLE_TEXTE]}, "annotations": {"bold": bool(fiche.a_retenir)}}],
         "icon": {"type": "emoji", "emoji": emoji},

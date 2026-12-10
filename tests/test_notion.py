@@ -140,8 +140,8 @@ def test_texte_replie_et_couverture():
     )
     page = notion.page(lettre, "base")
     types = [b["type"] for b in page["children"]]
-    assert types == ["callout", "heading_3", "heading_3"]
-    assert page["children"][1]["heading_3"]["is_toggleable"] is True
+    assert types == ["callout", "paragraph", "heading_3", "heading_3"]
+    assert page["children"][2]["heading_3"]["is_toggleable"] is True
     assert page["cover"]["external"]["url"].startswith("https://")
 
 
@@ -151,3 +151,10 @@ def test_decouper():
         "forte contrainte.",
     )
     assert notion.decouper("Texte sans implication.") == ("Texte sans implication.", "")
+
+
+def test_reperes_en_attente():
+    page = notion.page(FICHE, "base")  # sans « À retenir » : repères pour la tâche du matin
+    assert page["children"][0]["callout"]["rich_text"][0]["text"]["content"] == notion.ATTENTE_A_RETENIR
+    assert page["children"][1]["paragraph"]["rich_text"][0]["text"]["content"] == notion.ATTENTE_CONTEXTE
+    assert page["children"][2]["heading_3"]["is_toggleable"] is True  # l'extrait du flux est replié

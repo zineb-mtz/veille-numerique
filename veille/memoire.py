@@ -47,6 +47,7 @@ class Memoire:
             CREATE INDEX IF NOT EXISTS vues_titre ON vues (titre);
             CREATE TABLE IF NOT EXISTS http (
                 url TEXT PRIMARY KEY, etag TEXT NOT NULL, modifie_le TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS rattrapees (page_id TEXT PRIMARY KEY);
             """
         )
 
@@ -105,6 +106,14 @@ class Memoire:
 
     def oublier_validateurs(self, url: str) -> None:
         self.base.execute("DELETE FROM http WHERE url = ?", (url,))
+        self.base.commit()
+
+    def rattrapee(self, page_id: str) -> bool:
+        """La fiche Notion a-t-elle déjà été mise au nouveau format (voir rattrapage.py) ?"""
+        return self.base.execute("SELECT 1 FROM rattrapees WHERE page_id = ?", (page_id,)).fetchone() is not None
+
+    def noter_rattrapee(self, page_id: str) -> None:
+        self.base.execute("INSERT OR IGNORE INTO rattrapees VALUES (?)", (page_id,))
         self.base.commit()
 
     def menage(self) -> int:

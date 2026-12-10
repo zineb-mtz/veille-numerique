@@ -25,7 +25,7 @@ from pathlib import Path
 import httpx
 
 from . import config as configuration
-from . import notion, reseau, resume
+from . import notion, rattrapage, reseau, resume
 from .memoire import SANS_TITRE, TITRE_MIN, Memoire
 from .modeles import Fiche
 from .sante import Bilan
@@ -181,6 +181,8 @@ def main(argv: list[str] | None = None) -> int:
             resumeur = resume.Resumeur(session) if boite is not None and resume.configure() else None
             lecteur = linkedin.Lecteur(session, cfg.linkedin, essai=boite is None) if linkedin.configure() else None
             bilan = passage(cfg, session, memoire, boite, resumeur=resumeur, lecteur_linkedin=lecteur)
+            if boite is not None:  # anciennes fiches « À lire » : texte replié (une quarantaine par passage)
+                print("Rattrapage :", rattrapage.Rattrapage(session, memoire).passer())
     finally:
         memoire.fermer()
     bilan.publier(DONNEES)

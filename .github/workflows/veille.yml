@@ -25,7 +25,7 @@ concurrency:
 jobs:
   passage:
     runs-on: ubuntu-latest
-    timeout-minutes: 15  # Apify peut mettre jusqu'à 5 minutes
+    timeout-minutes: 25  # Apify jusqu'à 5 min ; rattrapage des anciennes fiches jusqu'à 10 min
     steps:
       # Actions épinglées par empreinte (SHA) : une version ne peut pas être modifiée en douce.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

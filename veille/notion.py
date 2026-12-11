@@ -7,9 +7,9 @@ Colonnes attendues (noms exacts) : Titre (titre) · Lien (URL) · Source (sélec
 Corps de la page (ce qu'affiche la vue « À lire » en mode flux) :
   1. un encadré « À retenir » avec un pictogramme du thème (aussi icône de la page),
      pour comprendre l'info en une seconde ;
-  2. un paragraphe « Contexte » (qui est l'acteur, antécédents, échos LinkedIn) ;
-     tant que la tâche du matin ne les a pas écrits, l'encadré et le contexte portent
-     des repères fixes (ATTENTE_…) qu'elle remplace ;
+  2. deux cadres colorés : « Implication » (vert) et « Contexte » (gris : qui est l'acteur,
+     antécédents, échos LinkedIn) ; tant que la tâche du matin ne les a pas écrits, les cadres
+     portent des repères fixes (ATTENTE_…) qu'elle remplace ;
   3. le texte reçu (ou l'extrait du flux) et les liens cités, repliés (titres dépliables), pour ne pas
      noyer l'encadré. Ce contenu reste privé : il n'est jamais republié.
 La vignette fournie par la source (flux, YouTube) devient la couverture de la page.
@@ -139,7 +139,30 @@ def decouper(phrase: str) -> tuple[str, str]:
 
 # Repères fixes : la tâche du matin (Claude) les remplace par la phrase « À retenir » et par le contexte.
 ATTENTE_A_RETENIR = "⏳ À retenir : en attente"
-ATTENTE_CONTEXTE = "🔎 Contexte : en attente"
+ATTENTE_IMPLICATION = "Implication : en attente"
+ATTENTE_CONTEXTE = "Contexte : en attente"
+# Trois cadres de couleur, toujours dans cet ordre : le fait (couleur de l'axe), l'implication, le contexte.
+COULEUR_IMPLICATION = "green_background"
+COULEUR_CONTEXTE = "gray_background"
+
+
+def cadre(texte: str, emoji: str, couleur: str, *, gras: bool = False) -> dict[str, object]:
+    """Encadré Notion (callout) : icône, fond coloré, texte."""
+    contenu = {
+        "rich_text": [{"text": {"content": texte[:TAILLE_TEXTE]}, "annotations": {"bold": gras}}],
+        "icon": {"type": "emoji", "emoji": emoji},
+        "color": couleur,
+    }
+    return {"object": "block", "type": "callout", "callout": contenu}
+
+
+def cadres_haut(fiche: Fiche, emoji: str) -> list[dict[str, object]]:
+    """Les deux cadres sous l'encadré « fait » : implication (vert) et contexte (gris)."""
+    implication = decouper(fiche.a_retenir)[1] if fiche.a_retenir else ""
+    return [
+        cadre(implication or ATTENTE_IMPLICATION, "👉", COULEUR_IMPLICATION),
+        cadre(ATTENTE_CONTEXTE, "🔎", COULEUR_CONTEXTE),
+    ]
 
 
 def _encadre(fiche: Fiche, emoji: str) -> dict[str, object]:
@@ -237,7 +260,7 @@ def page(fiche: Fiche, base_id: str) -> dict[str, object]:
         proprietes["Publié le"] = {"date": {"start": fiche.publie_le.isoformat()}}
 
     emoji = picto(fiche)
-    blocs: list[dict[str, object]] = [_encadre(fiche, emoji), _paragraphe(ATTENTE_CONTEXTE)]
+    blocs: list[dict[str, object]] = [_encadre(fiche, emoji), *cadres_haut(fiche, emoji)]
     texte = fiche.texte or fiche.extrait
     if texte:
         blocs.append(_titre_repliable("Texte reçu (privé, ne pas republier tel quel)", mise_en_page(texte)))

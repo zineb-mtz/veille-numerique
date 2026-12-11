@@ -140,8 +140,8 @@ def test_texte_replie_et_couverture():
     )
     page = notion.page(lettre, "base")
     types = [b["type"] for b in page["children"]]
-    assert types == ["callout", "paragraph", "heading_3", "heading_3"]
-    assert page["children"][2]["heading_3"]["is_toggleable"] is True
+    assert types == ["callout", "callout", "callout", "heading_3", "heading_3"]
+    assert page["children"][3]["heading_3"]["is_toggleable"] is True
     assert page["cover"]["external"]["url"].startswith("https://")
 
 
@@ -156,8 +156,10 @@ def test_decouper():
 def test_reperes_en_attente():
     page = notion.page(FICHE, "base")  # sans « À retenir » : repères pour la tâche du matin
     assert page["children"][0]["callout"]["rich_text"][0]["text"]["content"] == notion.ATTENTE_A_RETENIR
-    assert page["children"][1]["paragraph"]["rich_text"][0]["text"]["content"] == notion.ATTENTE_CONTEXTE
-    assert page["children"][2]["heading_3"]["is_toggleable"] is True  # l'extrait du flux est replié
+    assert page["children"][1]["callout"]["rich_text"][0]["text"]["content"] == notion.ATTENTE_IMPLICATION
+    assert page["children"][2]["callout"]["rich_text"][0]["text"]["content"] == notion.ATTENTE_CONTEXTE
+    assert page["children"][2]["callout"]["color"] == "gray_background"
+    assert page["children"][3]["heading_3"]["is_toggleable"] is True  # l'extrait du flux est replié
 
 
 def test_mise_en_page_lettre():

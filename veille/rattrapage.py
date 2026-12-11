@@ -104,6 +104,10 @@ def plan(
             continue
         if texte.strip():
             groupes[courant].append(_copie(bloc))
+    texte = next(iter(groupes))
+    if groupes[texte]:  # le texte reçu est remis en page (titres en gras, rubriques en gris)
+        brut = "\n".join("".join(r["text"]["content"] for r in b[b["type"]]["rich_text"]) for b in groupes[texte])
+        groupes[texte] = notion.mise_en_page(brut)
     groupes = {nom: enfants for nom, enfants in groupes.items() if enfants}
     return encadre, contexte, groupes, a_supprimer
 

@@ -158,3 +158,20 @@ def test_reperes_en_attente():
     assert page["children"][0]["callout"]["rich_text"][0]["text"]["content"] == notion.ATTENTE_A_RETENIR
     assert page["children"][1]["paragraph"]["rich_text"][0]["text"]["content"] == notion.ATTENTE_CONTEXTE
     assert page["children"][2]["heading_3"]["is_toggleable"] is True  # l'extrait du flux est replié
+
+
+def test_mise_en_page_lettre():
+    texte = (
+        "Budget de l'état\n"
+        "Budget 2027 : le Sénat divise l'effort\n"
+        "Les sénateurs ont ramené la ponction sur les collectivités à quelque 2,2 milliards d'euros, au lieu des 5,5.\n"
+        "Lire la suite\n"
+        "Se désabonner\n"
+    )
+    blocs = notion.mise_en_page(texte)
+    assert len(blocs) == 3  # « Lire la suite » et « Se désabonner » retirés
+    rubrique, titre, corps = (b["paragraph"]["rich_text"][0] for b in blocs)
+    assert rubrique["annotations"]["color"] == "gray"
+    assert titre["annotations"]["bold"] is True
+    assert "annotations" not in corps
+    assert len(notion.mise_en_page("ligne de fond assez longue pour un paragraphe.\n" * 300)) == notion.MAX_BLOCS

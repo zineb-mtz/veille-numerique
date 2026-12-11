@@ -173,6 +173,48 @@ def _morceaux(texte: str) -> list[str]:
     return blocs
 
 
+# Lignes de service des lettres d'info, inutiles à la lecture.
+BRUIT = re.compile(
+    r"^(lire la suite|se désabonner|désinscription|mentions légales|régie publicitaire|contact|\||"
+    r"voir la version en ligne|copyright|©).{0,40}$",
+    re.IGNORECASE,
+)
+FIN_DE_PHRASE = (".", "!", "?", "»", "…", ":", ";", '"', ")")
+COURTE = 90  # caractères : en dessous, sans ponctuation finale, une ligne est un titre ou une rubrique
+
+
+def _ligne(texte: str, *, gras: bool = False, gris: bool = False) -> dict[str, object]:
+    morceau: dict[str, object] = {"text": {"content": texte[:TAILLE_TEXTE]}}
+    if gras or gris:
+        morceau["annotations"] = {"bold": gras, "color": "gray" if gris else "default"}
+    return {"object": "block", "type": "paragraph", "paragraph": {"rich_text": [morceau]}}
+
+
+def mise_en_page(texte: str) -> list[dict[str, object]]:
+    """Texte intégral lisible (fonction pure) : un paragraphe par ligne de fond, titres d'article
+    en gras, rubriques en gris, lignes de service retirées. 100 blocs au plus (limite Notion).
+
+    Repère : une ligne courte sans ponctuation finale est un titre ; si la ligne suivante est
+    aussi courte, c'est une rubrique (ex. « Budget de l'État » au-dessus du titre de l'article).
+    """
+    lignes = [ligne.strip() for ligne in texte.splitlines()]
+    lignes = [ligne for ligne in lignes if ligne and not BRUIT.match(ligne)]
+    blocs: list[dict[str, object]] = []
+    for i, ligne in enumerate(lignes):
+        courte = len(ligne) <= COURTE and not ligne.endswith(FIN_DE_PHRASE)
+        suivante = lignes[i + 1] if i + 1 < len(lignes) else ""
+        suivante_courte = bool(suivante) and len(suivante) <= COURTE and not suivante.endswith(FIN_DE_PHRASE)
+        if courte and suivante_courte:
+            blocs.append(_ligne(ligne, gris=True))
+        elif courte:
+            blocs.append(_ligne(ligne, gras=True))
+        else:
+            blocs.extend(_paragraphe(m) for m in _morceaux(ligne))
+    if len(blocs) > MAX_BLOCS:
+        blocs = blocs[: MAX_BLOCS - 1] + [_paragraphe("… texte tronqué : voir l'e-mail d'origine (colonne Lien).")]
+    return blocs
+
+
 def page(fiche: Fiche, base_id: str) -> dict[str, object]:
     """La page Notion d'une fiche (fonction pure, testée sans réseau)."""
     proprietes: dict[str, object] = {
@@ -198,12 +240,7 @@ def page(fiche: Fiche, base_id: str) -> dict[str, object]:
     blocs: list[dict[str, object]] = [_encadre(fiche, emoji), _paragraphe(ATTENTE_CONTEXTE)]
     texte = fiche.texte or fiche.extrait
     if texte:
-        morceaux = [_paragraphe(m) for m in _morceaux(texte)]
-        if len(morceaux) > MAX_BLOCS:
-            morceaux = morceaux[: MAX_BLOCS - 1] + [
-                _paragraphe("… texte tronqué : voir l'e-mail d'origine (colonne Lien).")
-            ]
-        blocs.append(_titre_repliable("Texte reçu (privé, ne pas republier tel quel)", morceaux))
+        blocs.append(_titre_repliable("Texte reçu (privé, ne pas republier tel quel)", mise_en_page(texte)))
     if fiche.liens_cites:
         puces = [_puce_lien(lien) for lien in fiche.liens_cites[:MAX_BLOCS]]
         blocs.append(_titre_repliable("Liens cités (non ouverts par le robot)", puces))

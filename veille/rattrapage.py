@@ -1,6 +1,6 @@
-"""Mise au nouveau format des anciennes fiches « À lire » (créées avant le 11/12/2026).
+"""Mise au nouveau format des anciennes fiches « À lire » (créées avant le 12/12/2026).
 
-Nouveau format (voir notion.py) : encadré « À retenir », paragraphe « Contexte », puis le
+Nouveau format (voir notion.py) : cadres « fait », « Implication » et « Contexte », puis le
 texte reçu et les liens cités REPLIÉS (titres dépliables). Les anciennes fiches affichaient
 le texte en clair dans la vue flux « À lire » : ce module le replie.
 
@@ -21,6 +21,7 @@ Bases techniques :
 from __future__ import annotations
 
 import time
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -31,7 +32,7 @@ from .memoire import Memoire
 from .modeles import Axe, Canal, Fiche
 
 API = "https://api.notion.com/v1"
-AVANT = date(2026, 12, 11)  # les fiches créées à partir de cette date sont déjà au nouveau format
+AVANT = date(2026, 12, 12)  # les fiches créées à partir de cette date naissent au format à trois cadres
 MAX_PAGES = 40  # par passage (environ 10 min) : chaque page demande des dizaines de requêtes, ~3 par seconde
 COPIABLES = {
     "paragraph",
@@ -71,28 +72,39 @@ def _copie(bloc: dict[str, Any]) -> dict[str, Any]:
     return {"object": "block", "type": type_, type_: {"rich_text": _riche(bloc)}}
 
 
-def plan(
-    blocs: list[dict[str, Any]],
-) -> tuple[dict[str, Any] | None, dict[str, Any] | None, dict[str, list[dict[str, Any]]], list[str]] | None:
-    """Ce qu'il faut faire d'une page (fonction pure, testée sans réseau).
+@dataclass
+class Plan:
+    """Ce qu'il faut faire d'une page (calculé sans réseau par `plan`)."""
 
-    Renvoie (encadré existant, contexte existant, groupes à replier, identifiants à supprimer),
-    ou None si la page est déjà au nouveau format.
-    """
-    for bloc in blocs:
-        contenu = bloc.get(bloc.get("type", ""), {})
-        if contenu.get("is_toggleable") and _texte_brut(bloc).startswith(("Texte reçu", "Liens cités")):
-            return None
+    encadre: dict[str, Any] | None  # cadre « fait » déjà présent (premier bloc)
+    implication: bool  # cadre « Implication » déjà présent
+    contexte: bool  # cadre « Contexte » déjà présent
+    contexte_ancien: dict[str, Any] | None  # ancien paragraphe « 🔎 Contexte » à mettre en cadre
+    groupes: dict[str, list[dict[str, Any]]]  # texte à replier
+    a_supprimer: list[str]
+
+
+def _icone(bloc: dict[str, Any]) -> str:
+    return str(bloc.get("callout", {}).get("icon", {}).get("emoji", "")) if bloc.get("type") == "callout" else ""
+
+
+def plan(blocs: list[dict[str, Any]]) -> Plan | None:
+    """Ce qu'il faut faire d'une page (fonction pure, testée sans réseau), ou None si elle est au format."""
     encadre = blocs[0] if blocs and blocs[0].get("type") == "callout" else None
-    contexte = next(
-        (b for b in blocs[:3] if b.get("type") == "paragraph" and _texte_brut(b).startswith("🔎")),
+    implication = any(_icone(b) == "👉" for b in blocs)
+    contexte = any(_icone(b) == "🔎" for b in blocs)
+    contexte_ancien = next(
+        (b for b in blocs[:4] if b.get("type") == "paragraph" and _texte_brut(b).startswith("🔎")),
         None,
     )
     groupes: dict[str, list[dict[str, Any]]] = {"Texte reçu (privé, ne pas republier tel quel)": []}
     courant = next(iter(groupes))
     a_supprimer: list[str] = []
     for bloc in blocs:
-        if bloc is encadre or bloc is contexte or bloc.get("type") not in COPIABLES:
+        contenu = bloc.get(bloc.get("type", ""), {})
+        if bloc is encadre or bloc is contexte_ancien or bloc.get("type") not in COPIABLES:
+            continue
+        if contenu.get("is_toggleable"):  # titre déjà dépliable : gardé tel quel, avec son contenu
             continue
         a_supprimer.append(bloc["id"])
         texte = _texte_brut(bloc)
@@ -109,7 +121,25 @@ def plan(
         brut = "\n".join("".join(r["text"]["content"] for r in b[b["type"]]["rich_text"]) for b in groupes[texte])
         groupes[texte] = notion.mise_en_page(brut)
     groupes = {nom: enfants for nom, enfants in groupes.items() if enfants}
-    return encadre, contexte, groupes, a_supprimer
+    if encadre is not None and implication and contexte and not a_supprimer and contexte_ancien is None:
+        return None
+    return Plan(encadre, implication, contexte, contexte_ancien, groupes, a_supprimer)
+
+
+def _cadre_contexte(ancien: dict[str, Any]) -> dict[str, Any]:
+    """L'ancien paragraphe « 🔎 Contexte — … » devient un cadre gris (liens gardés)."""
+    riche = _riche(ancien)
+    if riche and riche[0]["text"]["content"].startswith("🔎"):
+        riche[0]["text"]["content"] = riche[0]["text"]["content"].removeprefix("🔎").lstrip()
+    return {
+        "object": "block",
+        "type": "callout",
+        "callout": {
+            "rich_text": [r for r in riche if r["text"]["content"]],
+            "icon": {"type": "emoji", "emoji": "🔎"},
+            "color": notion.COULEUR_CONTEXTE,
+        },
+    }
 
 
 class Rattrapage:
@@ -144,7 +174,11 @@ class Rattrapage:
         }
         pages, curseur = [], None
         while True:
-            corps: dict[str, object] = {"filter": filtre, "page_size": 100}
+            corps: dict[str, object] = {
+                "filter": filtre,
+                "sorts": [{"timestamp": "created_time", "direction": "descending"}],  # les plus récentes d'abord
+                "page_size": 100,
+            }
             if curseur:
                 corps["start_cursor"] = curseur
             reponse = self._appel("POST", f"/databases/{notion.identifiant_base()}/query", json=corps)
@@ -168,26 +202,26 @@ class Rattrapage:
         a_retenir = "".join(r.get("plain_text", "") for r in proprietes.get("À retenir", {}).get("rich_text", []))
         titre = "".join(r.get("plain_text", "") for r in proprietes.get("Titre", {}).get("title", []))
         axe = (proprietes.get("Axe", {}).get("select") or {}).get("name", Axe.PUBLIC.value)
-        resultat = plan(self._blocs(page["id"]))
-        if resultat is None:
+        p = plan(self._blocs(page["id"]))
+        if p is None:
             return
-        encadre, contexte, groupes, a_supprimer = resultat
         fiche = Fiche(titre, "", "", Canal.LETTRE, Axe(axe), None, datetime.now(UTC), a_retenir=a_retenir)
         emoji = notion.picto(fiche)
-        repliables = [notion._titre_repliable(nom, enfants) for nom, enfants in groupes.items()]
-        if encadre is None:
-            nouveaux = [notion._encadre(fiche, emoji), notion._paragraphe(notion.ATTENTE_CONTEXTE), *repliables]
-            if contexte is not None:  # rare : contexte sans encadré, il passe sous le nouvel encadré
-                a_supprimer.append(contexte["id"])
-                nouveaux[1] = _copie(contexte)
-            self._appel("PATCH", f"/blocks/{page['id']}/children", json={"children": nouveaux})
+        implication, contexte = notion.cadres_haut(fiche, emoji)
+        if p.contexte_ancien is not None:
+            contexte = _cadre_contexte(p.contexte_ancien)
+            p.a_supprimer.append(p.contexte_ancien["id"])
+        cadres = ([] if p.implication else [implication]) + ([] if p.contexte else [contexte])
+        repliables = [notion._titre_repliable(nom, enfants) for nom, enfants in p.groupes.items()]
+        chemin = f"/blocks/{page['id']}/children"
+        if p.encadre is None:
+            self._appel("PATCH", chemin, json={"children": [notion._encadre(fiche, emoji), *cadres, *repliables]})
         else:
-            if contexte is None:
-                corps = {"children": [notion._paragraphe(notion.ATTENTE_CONTEXTE)], "after": encadre["id"]}
-                self._appel("PATCH", f"/blocks/{page['id']}/children", json=corps)
+            if cadres:  # juste sous le cadre « fait » (l'API n'insère pas en tête de page)
+                self._appel("PATCH", chemin, json={"children": cadres, "after": p.encadre["id"]})
             if repliables:
-                self._appel("PATCH", f"/blocks/{page['id']}/children", json={"children": repliables})
-        for identifiant in a_supprimer:
+                self._appel("PATCH", chemin, json={"children": repliables})
+        for identifiant in p.a_supprimer:
             self._appel("DELETE", f"/blocks/{identifiant}")
         if not page.get("icon"):
             self._appel("PATCH", f"/pages/{page['id']}", json={"icon": {"type": "emoji", "emoji": emoji}})

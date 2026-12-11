@@ -21,27 +21,39 @@ ANCIENNE = [
 ]
 
 
+def cadre(id_, emoji, texte):
+    return bloc(id_, "callout", texte, icon={"type": "emoji", "emoji": emoji})
+
+
 def test_plan_ancienne_fiche():
-    encadre, contexte, groupes, a_supprimer = rattrapage.plan(ANCIENNE)
-    assert encadre is None and contexte is None
-    assert [len(v) for v in groupes.values()] == [2, 1]
-    assert a_supprimer == ["t", "p1", "p2", "l", "b1"]  # l'image n'est pas touchée
+    p = rattrapage.plan(ANCIENNE)
+    assert p.encadre is None and not p.implication and not p.contexte
+    assert [len(v) for v in p.groupes.values()] == [2, 1]
+    assert p.a_supprimer == ["t", "p1", "p2", "l", "b1"]  # l'image n'est pas touchée
 
 
 def test_plan_fiche_deja_au_format():
-    blocs = [bloc("c", "callout", "Fait"), bloc("x", "heading_3", "Texte reçu", is_toggleable=True)]
+    blocs = [
+        cadre("c", "🔐", "Fait"),
+        cadre("i", "👉", "Implication"),
+        cadre("k", "🔎", "Contexte — …"),
+        bloc("x", "heading_3", "Texte reçu", is_toggleable=True),
+    ]
     assert rattrapage.plan(blocs) is None
 
 
-def test_plan_garde_encadre_et_contexte():
+def test_plan_fiche_d_hier_sans_cadres():
+    # format du 11/12 : contexte en paragraphe, texte déjà replié (gardé tel quel)
     blocs = [
-        bloc("c", "callout", "Fait"),
+        cadre("c", "🔐", "Fait"),
         bloc("k", "paragraph", "🔎 Contexte — Arcom…"),
-        bloc("p", "paragraph", "texte"),
+        bloc("x", "heading_3", "Texte reçu", is_toggleable=True),
     ]
-    encadre, contexte, groupes, a_supprimer = rattrapage.plan(blocs)
-    assert encadre["id"] == "c" and contexte["id"] == "k"
-    assert a_supprimer == ["p"]
+    p = rattrapage.plan(blocs)
+    assert p.encadre["id"] == "c" and p.contexte_ancien["id"] == "k"
+    assert p.a_supprimer == [] and p.groupes == {}
+    nouveau = rattrapage._cadre_contexte(p.contexte_ancien)
+    assert nouveau["callout"]["rich_text"][0]["text"]["content"].startswith("Contexte")
 
 
 def test_convertir_ajoute_avant_de_supprimer(monkeypatch):
@@ -62,8 +74,10 @@ def test_convertir_ajoute_avant_de_supprimer(monkeypatch):
             return httpx.Response(200, json={"results": ANCIENNE, "has_more": False})
         if requete.method == "PATCH" and requete.url.path.endswith("/children"):
             corps = json.loads(requete.content)
-            assert corps["children"][0]["type"] == "callout"
-            assert corps["children"][2]["heading_3"]["is_toggleable"] is True
+            types = [b["type"] for b in corps["children"]]
+            assert types == ["callout", "callout", "callout", "heading_3", "heading_3"]
+            assert corps["children"][1]["callout"]["rich_text"][0]["text"]["content"] == "enjeu."  # implication
+            assert corps["children"][3]["heading_3"]["is_toggleable"] is True
         return httpx.Response(200, json={})
 
     memoire = Memoire()

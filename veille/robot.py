@@ -155,7 +155,7 @@ def passage(
                 bilan.noter("LinkedIn · dates", "erreur", masquer(str(erreur))[:200])
     if lecteur_linkedin is not None and lecteur_linkedin.items and lecteur_linkedin.reglages.contacts:
         try:
-            _, detail = lecteur_linkedin.contacts(bilan.debut.date())
+            _, detail = lecteur_linkedin.contacts(bilan.debut.date(), memoire)
             bilan.noter("LinkedIn · profils à suivre", "ok", detail)
         except (linkedin.ErreurLinkedIn, httpx.HTTPError, ValueError) as erreur:
             bilan.noter("LinkedIn · profils à suivre", "erreur", masquer(str(erreur))[:200])

@@ -185,3 +185,13 @@ def test_implication_en_gras():
     page = notion.page(replace(FICHE, a_retenir="Le fait : l'enjeu."), "base")
     texte = page["children"][1]["callout"]["rich_text"][0]
     assert texte["text"]["content"] == "l'enjeu." and texte["annotations"]["bold"] is True
+
+
+def test_date_future_ramenee_a_la_collecte():
+    from dataclasses import replace
+    from datetime import date, timedelta
+
+    future = FICHE.collecte_le.date() + timedelta(days=8)
+    page = notion.page(replace(FICHE, publie_le=future), "base")
+    assert page["properties"]["Publié le"]["date"]["start"] == FICHE.collecte_le.date().isoformat()
+    assert date.fromisoformat(page["properties"]["Publié le"]["date"]["start"]) < future

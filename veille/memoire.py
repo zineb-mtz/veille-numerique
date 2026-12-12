@@ -49,6 +49,10 @@ class Memoire:
                 url TEXT PRIMARY KEY, etag TEXT NOT NULL, modifie_le TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS rattrapees (page_id TEXT PRIMARY KEY);
             CREATE TABLE IF NOT EXISTS journal (cle TEXT PRIMARY KEY, valeur TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS liens (
+                suivi TEXT NOT NULL, autre_url TEXT NOT NULL, autre_nom TEXT NOT NULL,
+                autre_titre TEXT NOT NULL, nature TEXT NOT NULL, post TEXT NOT NULL, jour TEXT NOT NULL,
+                PRIMARY KEY (suivi, autre_url, nature, post));
             """
         )
 
@@ -125,6 +129,20 @@ class Memoire:
     def noter(self, cle: str, valeur: str) -> None:
         self.base.execute("INSERT OR REPLACE INTO journal VALUES (?, ?)", (cle, valeur))
         self.base.commit()
+
+    def noter_liens(self, liens: list[tuple[str, str, str, str, str, str]], jour: str) -> None:
+        """Interactions LinkedIn (suivi, url, nom, titre, nature, post) ; un même lien n'est compté qu'une fois."""
+        self.base.executemany(
+            "INSERT OR IGNORE INTO liens VALUES (?, ?, ?, ?, ?, ?, ?)", [(*lien, jour) for lien in liens]
+        )
+        self.base.commit()
+
+    def liens_depuis(self, jour: str) -> list[tuple[str, str, str, str]]:
+        """(suivi, url, nom, titre) des interactions notées depuis `jour` (AAAA-MM-JJ)."""
+        lignes = self.base.execute(
+            "SELECT suivi, autre_url, autre_nom, autre_titre FROM liens WHERE jour >= ?", (jour,)
+        ).fetchall()
+        return [(str(a), str(b), str(c), str(d)) for a, b, c, d in lignes]
 
     def menage(self) -> int:
         """Oublie les infos de plus d'un an (la base reste petite). Renvoie le nombre de lignes retirées."""

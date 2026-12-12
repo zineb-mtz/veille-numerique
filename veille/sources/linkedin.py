@@ -36,6 +36,7 @@ import httpx
 
 from .. import notion
 from ..config import LinkedIn as Reglages
+from ..memoire import Memoire
 from ..modeles import Axe, Canal, Fiche, extrait
 from ..texte import masquer, nettoyer_lien, normaliser_titre
 from . import contacts as detection
@@ -346,15 +347,23 @@ class Lecteur:
         }
         return sorted(n for n in noms if n)
 
-    def contacts(self, aujourdhui: date) -> tuple[list[detection.Contact], str]:
-        """(nouvelles fiches « À suivre » ; détail du bilan). Crée les fiches, sauf en essai."""
+    def contacts(self, aujourdhui: date, memoire: Memoire | None = None) -> tuple[list[detection.Contact], str]:
+        """(nouvelles fiches « À suivre » ; détail du bilan). Crée les fiches, sauf en essai.
+
+        Deux sources de nouveaux profils : le titre LinkedIn (cible reconnue) et, si `memoire`
+        est donnée, le réseau (personnes en lien répété avec les profils suivis).
+        """
         if not self.reglages.contacts or not self.items:
             return [], "aucun post lu"
         noms, liens = set(), set()
+        pages_par_lien: dict[str, tuple[str, str]] = {}  # lien -> (page, « Liens réseau » actuel)
         for page in self._toutes_les_pages(identifiant_profils()):
             proprietes = page.get("properties", {})
             noms.add(normaliser_titre(self._texte_propriete(proprietes.get("Nom", {}))))
-            liens.add(adresse_profil(proprietes.get("Profil LinkedIn", {}).get("url") or ""))
+            lien = adresse_profil(proprietes.get("Profil LinkedIn", {}).get("url") or "")
+            liens.add(lien)
+            if lien:
+                pages_par_lien[lien] = (page["id"], self._texte_propriete(proprietes.get("Liens réseau", {})))
         noms.discard("")
         liens.discard("")
         employeurs = self.employeurs()
@@ -369,31 +378,66 @@ class Lecteur:
             self.reglages.max_contacts_par_jour,
         )
         detail = f"{len(trouvees)} personne(s) vue(s), {len(nouveaux)} nouveau(x) profil(s) à suivre"
+        tous: list[detection.Voisin] = []
+        if memoire is not None:
+            vus = detection.liens_reseau(self.items)
+            memoire.noter_liens(
+                [
+                    (lien.suivi, lien.autre.url, lien.autre.nom, lien.autre.titre, lien.nature, lien.autre.post_url)
+                    for lien in vus
+                ],
+                aujourdhui.isoformat(),
+            )
+            depuis = (aujourdhui - timedelta(days=detection.FENETRE_JOURS)).isoformat()
+            tous = detection.voisins(memoire.liens_depuis(depuis))
+            deja = noms | {normaliser_titre(c.nom) for c in nouveaux}
+            reste = max(self.reglages.max_contacts_par_jour - len(nouveaux), 0)
+            reseau = detection.decouvertes(tous, deja, liens | {c.url for c in nouveaux}, self.reglages.ignorer, reste)
+            nouveaux += reseau
+            detail += f" · réseau : {len(vus)} interaction(s) lue(s), {len(reseau)} découverte(s)"
         if not identifiant_candidatures():
             detail += " (employeurs non vérifiés : base des candidatures non branchée)"
         if self.essai:
             return nouveaux, detail + " (essai : rien créé)"
+        par_url = {v.url: v for v in tous}
         for contact in nouveaux:
-            self._notion("POST", "/pages", self._page_contact(contact, aujourdhui))
+            self._notion("POST", "/pages", self._page_contact(contact, aujourdhui, par_url.get(contact.url)))
+        mises_a_jour = 0
+        for url, (page_id, actuel) in pages_par_lien.items():  # carte de la communauté à jour
+            voisin = par_url.get(url)
+            if voisin is not None and voisin.resume() != actuel:
+                self._notion("PATCH", f"/pages/{page_id}", {"properties": self._proprietes_reseau(voisin)})
+                mises_a_jour += 1
+        if mises_a_jour:
+            detail += f" · {mises_a_jour} profil(s) existant(s) : liens réseau mis à jour"
         return nouveaux, detail
 
     @staticmethod
-    def _page_contact(contact: detection.Contact, aujourdhui: date) -> dict[str, Any]:
+    def _proprietes_reseau(voisin: detection.Voisin) -> dict[str, Any]:
+        return {
+            "Liens réseau": {"rich_text": [{"text": {"content": voisin.resume()[:1900]}}]},
+            "Score réseau": {"number": voisin.total},
+        }
+
+    @staticmethod
+    def _page_contact(
+        contact: detection.Contact, aujourdhui: date, voisin: detection.Voisin | None = None
+    ) -> dict[str, Any]:
         def texte(valeur: str) -> dict[str, Any]:
             return {"rich_text": [{"text": {"content": valeur}}] if valeur else []}
 
-        return {
-            "parent": {"database_id": identifiant_profils()},
-            "properties": {
-                "Nom": {"title": [{"text": {"content": contact.nom[:200]}}]},
-                "Action": {"select": {"name": "À suivre"}},
-                "Organisation": texte(contact.organisation),
-                "Poste actuel": texte(contact.poste),
-                "Profil LinkedIn": {"url": contact.url},
-                "Raison du suivi": texte(contact.raison),
-                "Date ajout": {"date": {"start": aujourdhui.isoformat()}},
-            },
+        proprietes: dict[str, Any] = {
+            "Nom": {"title": [{"text": {"content": contact.nom[:200]}}]},
+            "Action": {"select": {"name": "À suivre"}},
+            "Organisation": texte(contact.organisation),
+            "Poste actuel": texte(contact.poste),
+            "Profil LinkedIn": {"url": contact.url},
+            "Raison du suivi": texte(contact.raison),
+            "Date ajout": {"date": {"start": aujourdhui.isoformat()}},
         }
+        if voisin is not None:
+            proprietes |= Lecteur._proprietes_reseau(voisin)
+        return {"parent": {"database_id": identifiant_profils()}, "properties": proprietes}
 
     def noter_lus(self, aujourdhui: date) -> None:
         """Écrit la date du jour dans « Dernière extraction » des profils lus (jamais en essai)."""

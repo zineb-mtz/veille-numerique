@@ -11,7 +11,16 @@ la rattache à une cible de Zineb :
   - employeur où Zineb a postulé (base « Suivi Candidatures », colonne « Entité »).
 
 Pas de doublon : une personne déjà présente dans la base (même nom ou même lien)
-n'est jamais recréée. Tout ici est une fonction pure, testée sans réseau ; les
+n'est jamais recréée.
+
+Découvertes réseau (12/12/2026) : chaque interaction entre un profil suivi et une autre
+personne (commentaire sous son post, mention, post cité) est notée dans la mémoire du
+robot. Une personne en lien avec au moins 2 profils suivis, ou 3 fois avec le même, sur
+60 jours, est proposée en « À suivre » même si son titre ne correspond à aucune cible :
+c'est le réseau de tes profils suivis qui la désigne. La colonne « Liens réseau »
+(« Romy Alula (3), Céline Colucci (1) ») sert aussi à dessiner la carte de la communauté.
+
+Tout ici est une fonction pure, testée sans réseau ; les
 appels à Notion sont dans linkedin.Lecteur.
 """
 
@@ -234,4 +243,99 @@ def selectionner(
         liens.add(p.url)
         if len(contacts) >= plafond:
             break
+    return contacts
+
+
+# ---------------------------------------------------------------- découvertes réseau
+
+SEUIL_SUIVIS = 2  # en lien avec au moins 2 profils suivis…
+SEUIL_INTERACTIONS = 3  # … ou au moins 3 interactions au total
+FENETRE_JOURS = 60
+
+
+@dataclass(frozen=True, slots=True)
+class Lien:
+    """Une interaction : `suivi` (profil de la base dont on lit les posts) ↔ `autre`."""
+
+    suivi: str
+    autre: Personne
+    nature: str  # « commentaire », « mention » ou « citation »
+
+
+def liens_reseau(items: list[dict[str, Any]]) -> list[Lien]:
+    """Interactions visibles dans la réponse d'Apify (fonction pure)."""
+    liens: list[Lien] = []
+    for p in personnes(items):
+        if p.role == "commentaire" and p.post_auteur and normaliser_titre(p.nom) != normaliser_titre(p.post_auteur):
+            liens.append(Lien(p.post_auteur, p, "commentaire"))
+    for item in items:
+        if not (isinstance(item, dict) and item.get("type", "post") == "post"):
+            continue
+        auteur = item.get("author") if isinstance(item.get("author"), dict) else {}
+        nom_auteur = _texte(auteur.get("name")) if isinstance(auteur, dict) else ""
+        if not nom_auteur:
+            continue
+        lien_post = nettoyer_lien(_texte(item.get("linkedinUrl")))
+        brut_mentions = item.get("mentions")
+        mentions: list[Any] = brut_mentions if isinstance(brut_mentions, list) else []
+        for brut in mentions:
+            mentionne = _personne_de(brut, "mention", lien_post, nom_auteur)
+            if mentionne is not None and mentionne.nom != nom_auteur:
+                liens.append(Lien(nom_auteur, mentionne, "mention"))
+        for cle in ("resharedPost", "quotedPost", "sharedPost"):
+            cite = item.get(cle)
+            if isinstance(cite, dict) and isinstance(cite.get("author"), dict):
+                auteur_cite = _personne_de(cite["author"], "citation", lien_post, nom_auteur)
+                if auteur_cite is not None and auteur_cite.nom != nom_auteur:
+                    liens.append(Lien(nom_auteur, auteur_cite, "citation"))
+    return liens
+
+
+@dataclass(frozen=True, slots=True)
+class Voisin:
+    """Une personne vue autour des profils suivis, avec ses liens comptés."""
+
+    nom: str
+    url: str
+    titre: str
+    par_suivi: dict[str, int]  # profil suivi -> nombre d'interactions
+
+    @property
+    def total(self) -> int:
+        return sum(self.par_suivi.values())
+
+    def resume(self) -> str:
+        """« Romy Alula (3), Céline Colucci (1) » : les arêtes de la carte de communauté."""
+        tries = sorted(self.par_suivi.items(), key=lambda kv: (-kv[1], kv[0]))
+        return ", ".join(f"{nom} ({n})" for nom, n in tries)
+
+
+def voisins(lignes: Iterable[tuple[str, str, str, str]]) -> list[Voisin]:
+    """Regroupe les interactions (suivi, url, nom, titre) par personne (fonction pure)."""
+    par_url: dict[str, dict[str, Any]] = {}
+    for suivi, url, nom, titre in lignes:
+        v = par_url.setdefault(url, {"nom": nom, "titre": titre, "par_suivi": {}})
+        v["titre"] = v["titre"] or titre
+        v["par_suivi"][suivi] = v["par_suivi"].get(suivi, 0) + 1
+    return [Voisin(d["nom"], url, d["titre"], d["par_suivi"]) for url, d in par_url.items()]
+
+
+def decouvertes(
+    tous: list[Voisin], noms_connus: set[str], liens_connus: set[str], ignorer: Iterable[str], plafond: int
+) -> list[Contact]:
+    """Personnes à proposer : beaucoup d'interactions avec les profils suivis, pas encore dans la base."""
+    exclus = set(noms_connus) | {normaliser_titre(n) for n in ignorer}
+    retenus = [
+        v
+        for v in tous
+        if (len(v.par_suivi) >= SEUIL_SUIVIS or v.total >= SEUIL_INTERACTIONS)
+        and v.url not in liens_connus
+        and normaliser_titre(v.nom) not in exclus
+    ]
+    retenus.sort(key=lambda v: (len(v.par_suivi), v.total), reverse=True)
+    contacts = []
+    for v in retenus[:plafond]:
+        poste, organisation = decouper_titre(v.titre)
+        raison = f"Découverte réseau · en lien avec {v.resume()} · {v.total} interaction(s) en {FENETRE_JOURS} jours"
+        contacts.append(Contact(v.nom, v.url, poste[:200], organisation[:200], raison[:1900]))
     return contacts

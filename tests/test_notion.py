@@ -177,3 +177,11 @@ def test_mise_en_page_lettre():
     assert titre["annotations"]["bold"] is True
     assert "annotations" not in corps
     assert len(notion.mise_en_page("ligne de fond assez longue pour un paragraphe.\n" * 300)) == notion.MAX_BLOCS
+
+
+def test_implication_en_gras():
+    from dataclasses import replace
+
+    page = notion.page(replace(FICHE, a_retenir="Le fait : l'enjeu."), "base")
+    texte = page["children"][1]["callout"]["rich_text"][0]
+    assert texte["text"]["content"] == "l'enjeu." and texte["annotations"]["bold"] is True

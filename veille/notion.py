@@ -160,7 +160,9 @@ def cadres_haut(fiche: Fiche, emoji: str) -> list[dict[str, object]]:
     """Les deux cadres sous l'encadré « fait » : implication (vert) et contexte (gris)."""
     implication = decouper(fiche.a_retenir)[1] if fiche.a_retenir else ""
     return [
-        cadre(implication or ATTENTE_IMPLICATION, "👉", COULEUR_IMPLICATION),
+        cadre(
+            implication or ATTENTE_IMPLICATION, "👉", COULEUR_IMPLICATION, gras=True
+        ),  # gras : plus lisible sur le vert
         cadre(ATTENTE_CONTEXTE, "🔎", COULEUR_CONTEXTE),
     ]
 

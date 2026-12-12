@@ -259,7 +259,9 @@ def page(fiche: Fiche, base_id: str) -> dict[str, object]:
         # Range l'info dans l'onglet « Hors sujet » de Notion plutôt que dans « À lire ».
         proprietes["Hors sujet"] = {"checkbox": fiche.a_retenir.lower().startswith("hors sujet")}
     if fiche.publie_le:
-        proprietes["Publié le"] = {"date": {"start": fiche.publie_le.isoformat()}}
+        # Certains flux (ex. vie-publique.fr) annoncent une date future : la date de collecte la remplace.
+        publie = min(fiche.publie_le, fiche.collecte_le.date())
+        proprietes["Publié le"] = {"date": {"start": publie.isoformat()}}
 
     emoji = picto(fiche)
     blocs: list[dict[str, object]] = [_encadre(fiche, emoji), *cadres_haut(fiche, emoji)]

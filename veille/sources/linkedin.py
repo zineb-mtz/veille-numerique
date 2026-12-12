@@ -36,8 +36,10 @@ import httpx
 
 from .. import notion
 from ..config import LinkedIn as Reglages
+from ..memoire import Memoire
 from ..modeles import Axe, Canal, Fiche, extrait
 from ..texte import masquer, nettoyer_lien, normaliser_titre
+from . import contacts as detection
 
 ACTEUR = "harvestapi~linkedin-profile-posts"
 API_APIFY = f"https://api.apify.com/v2/acts/{ACTEUR}/run-sync-get-dataset-items"
@@ -63,6 +65,13 @@ def jeton_apify() -> str:
 def identifiant_profils() -> str:
     """Les 32 caractères de la base des profils, même si on a collé son adresse complète."""
     valeur = os.environ.get("NOTION_PROFILS_ID", "").strip().split("?")[0].rstrip("/").rsplit("/", 1)[-1]
+    trouve = re.search(r"[0-9a-f]{32}$", valeur.replace("-", ""), re.I)
+    return trouve.group(0).lower() if trouve else ""
+
+
+def identifiant_candidatures() -> str:
+    """Base « Suivi Candidatures » (facultative) : employeurs où Zineb a postulé."""
+    valeur = os.environ.get("NOTION_CANDIDATURES_ID", "").strip().split("?")[0].rstrip("/").rsplit("/", 1)[-1]
     trouve = re.search(r"[0-9a-f]{32}$", valeur.replace("-", ""), re.I)
     return trouve.group(0).lower() if trouve else ""
 
@@ -216,6 +225,7 @@ class Lecteur:
         self.reglages = reglages
         self.essai = essai
         self.lus: list[Profil] = []
+        self.items: list[dict[str, Any]] = []
 
     def _notion(self, methode: str, chemin: str, corps: dict[str, Any]) -> dict[str, Any]:
         entetes = {"Authorization": f"Bearer {notion.jeton()}", "Notion-Version": notion.VERSION}
@@ -271,8 +281,11 @@ class Lecteur:
             "includeReposts": False,
             "includeQuotePosts": True,
             "scrapeReactions": False,
-            "scrapeComments": False,
+            "scrapeComments": self.reglages.contacts and self.reglages.commentateurs,
         }
+        if entree["scrapeComments"]:
+            entree["maxComments"] = self.reglages.max_commentaires
+            entree["commentsPostedLimit"] = "week"
         try:
             reponse = self.session.post(
                 API_APIFY,
@@ -302,7 +315,129 @@ class Lecteur:
         items = self.posts(choisis, aujourdhui)
         fiches, ecartes = trier(items, choisis, self.reglages, aujourdhui, collecte_le)
         self.lus = choisis
+        self.items = items
         return fiches, f"{detail} · {len(items)} post(s) reçu(s), {len(fiches)} gardé(s), {ecartes} écarté(s)"
+
+    def _toutes_les_pages(self, base: str, filtre: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+        corps: dict[str, Any] = {"page_size": 100}
+        if filtre:
+            corps["filter"] = filtre
+        pages: list[dict[str, Any]] = []
+        while True:
+            reponse = self._notion("POST", f"/databases/{base}/query", corps)
+            pages += reponse.get("results", [])
+            if not reponse.get("has_more"):
+                return pages
+            corps["start_cursor"] = reponse.get("next_cursor")
+
+    @staticmethod
+    def _texte_propriete(propriete: dict[str, Any]) -> str:
+        morceaux = propriete.get("title") or propriete.get("rich_text") or []
+        return "".join(m.get("plain_text", "") for m in morceaux).strip()
+
+    def employeurs(self) -> list[str]:
+        """Les « Entité » des candidatures envoyées (jamais « À traiter ») ; vide si la base n'est pas branchée."""
+        base = identifiant_candidatures()
+        if not base:
+            return []
+        filtre = {"property": "Statut", "select": {"does_not_equal": "À traiter"}}
+        noms = {
+            self._texte_propriete(p.get("properties", {}).get("Entité", {}))
+            for p in self._toutes_les_pages(base, filtre)
+        }
+        return sorted(n for n in noms if n)
+
+    def contacts(self, aujourdhui: date, memoire: Memoire | None = None) -> tuple[list[detection.Contact], str]:
+        """(nouvelles fiches « À suivre » ; détail du bilan). Crée les fiches, sauf en essai.
+
+        Deux sources de nouveaux profils : le titre LinkedIn (cible reconnue) et, si `memoire`
+        est donnée, le réseau (personnes en lien répété avec les profils suivis).
+        """
+        if not self.reglages.contacts or not self.items:
+            return [], "aucun post lu"
+        noms, liens = set(), set()
+        pages_par_lien: dict[str, tuple[str, str]] = {}  # lien -> (page, « Liens réseau » actuel)
+        for page in self._toutes_les_pages(identifiant_profils()):
+            proprietes = page.get("properties", {})
+            noms.add(normaliser_titre(self._texte_propriete(proprietes.get("Nom", {}))))
+            lien = adresse_profil(proprietes.get("Profil LinkedIn", {}).get("url") or "")
+            liens.add(lien)
+            if lien:
+                pages_par_lien[lien] = (page["id"], self._texte_propriete(proprietes.get("Liens réseau", {})))
+        noms.discard("")
+        liens.discard("")
+        employeurs = self.employeurs()
+        trouvees = detection.personnes(self.items)
+        nouveaux = detection.selectionner(
+            trouvees,
+            noms,
+            liens,
+            self.reglages.cabinets,
+            employeurs,
+            self.reglages.ignorer,
+            self.reglages.max_contacts_par_jour,
+        )
+        detail = f"{len(trouvees)} personne(s) vue(s), {len(nouveaux)} nouveau(x) profil(s) à suivre"
+        tous: list[detection.Voisin] = []
+        if memoire is not None:
+            vus = detection.liens_reseau(self.items)
+            memoire.noter_liens(
+                [
+                    (lien.suivi, lien.autre.url, lien.autre.nom, lien.autre.titre, lien.nature, lien.autre.post_url)
+                    for lien in vus
+                ],
+                aujourdhui.isoformat(),
+            )
+            depuis = (aujourdhui - timedelta(days=detection.FENETRE_JOURS)).isoformat()
+            tous = detection.voisins(memoire.liens_depuis(depuis))
+            deja = noms | {normaliser_titre(c.nom) for c in nouveaux}
+            reste = max(self.reglages.max_contacts_par_jour - len(nouveaux), 0)
+            reseau = detection.decouvertes(tous, deja, liens | {c.url for c in nouveaux}, self.reglages.ignorer, reste)
+            nouveaux += reseau
+            detail += f" · réseau : {len(vus)} interaction(s) lue(s), {len(reseau)} découverte(s)"
+        if not identifiant_candidatures():
+            detail += " (employeurs non vérifiés : base des candidatures non branchée)"
+        if self.essai:
+            return nouveaux, detail + " (essai : rien créé)"
+        par_url = {v.url: v for v in tous}
+        for contact in nouveaux:
+            self._notion("POST", "/pages", self._page_contact(contact, aujourdhui, par_url.get(contact.url)))
+        mises_a_jour = 0
+        for url, (page_id, actuel) in pages_par_lien.items():  # carte de la communauté à jour
+            voisin = par_url.get(url)
+            if voisin is not None and voisin.resume() != actuel:
+                self._notion("PATCH", f"/pages/{page_id}", {"properties": self._proprietes_reseau(voisin)})
+                mises_a_jour += 1
+        if mises_a_jour:
+            detail += f" · {mises_a_jour} profil(s) existant(s) : liens réseau mis à jour"
+        return nouveaux, detail
+
+    @staticmethod
+    def _proprietes_reseau(voisin: detection.Voisin) -> dict[str, Any]:
+        return {
+            "Liens réseau": {"rich_text": [{"text": {"content": voisin.resume()[:1900]}}]},
+            "Score réseau": {"number": voisin.total},
+        }
+
+    @staticmethod
+    def _page_contact(
+        contact: detection.Contact, aujourdhui: date, voisin: detection.Voisin | None = None
+    ) -> dict[str, Any]:
+        def texte(valeur: str) -> dict[str, Any]:
+            return {"rich_text": [{"text": {"content": valeur}}] if valeur else []}
+
+        proprietes: dict[str, Any] = {
+            "Nom": {"title": [{"text": {"content": contact.nom[:200]}}]},
+            "Action": {"select": {"name": "À suivre"}},
+            "Organisation": texte(contact.organisation),
+            "Poste actuel": texte(contact.poste),
+            "Profil LinkedIn": {"url": contact.url},
+            "Raison du suivi": texte(contact.raison),
+            "Date ajout": {"date": {"start": aujourdhui.isoformat()}},
+        }
+        if voisin is not None:
+            proprietes |= Lecteur._proprietes_reseau(voisin)
+        return {"parent": {"database_id": identifiant_profils()}, "properties": proprietes}
 
     def noter_lus(self, aujourdhui: date) -> None:
         """Écrit la date du jour dans « Dernière extraction » des profils lus (jamais en essai)."""

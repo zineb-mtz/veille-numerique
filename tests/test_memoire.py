@@ -87,3 +87,19 @@ def test_journal():
     assert memoire.valeur("linkedin_jour") == ""
     memoire.noter("linkedin_jour", "2026-12-12")
     assert memoire.valeur("linkedin_jour") == "2026-12-12"
+
+
+def test_copie_d_une_ancienne_memoire(tmp_path):
+    """Un passage d'essai sur une mémoire créée avant l'ajout du journal ne doit pas planter."""
+    import sqlite3
+
+    ancienne = tmp_path / "memoire.sqlite"
+    base = sqlite3.connect(ancienne)
+    base.execute(
+        "CREATE TABLE vues (identifiant TEXT PRIMARY KEY, titre TEXT NOT NULL, source TEXT NOT NULL, canal TEXT NOT NULL, vue_le TEXT NOT NULL)"
+    )
+    base.commit()
+    base.close()
+
+    memoire = Memoire.copie(ancienne)
+    assert memoire.valeur("linkedin_jour") == ""

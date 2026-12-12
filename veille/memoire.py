@@ -39,6 +39,9 @@ class Memoire:
         if str(chemin) != ":memory:":
             Path(chemin).parent.mkdir(parents=True, exist_ok=True)
         self.base = sqlite3.connect(str(chemin))
+        self._creer_tables()
+
+    def _creer_tables(self) -> None:
         self.base.executescript(
             """
             CREATE TABLE IF NOT EXISTS vues (
@@ -67,6 +70,7 @@ class Memoire:
                 source.backup(memoire.base)
             finally:
                 source.close()
+            memoire._creer_tables()  # une ancienne mémoire n'a pas les tables récentes
         return memoire
 
     def fermer(self) -> None:

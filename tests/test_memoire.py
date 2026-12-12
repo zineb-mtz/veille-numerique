@@ -78,3 +78,12 @@ def test_copie_sans_fichier(tmp_path):
     essai = Memoire.copie(tmp_path / "absent.sqlite")
     assert not essai.deja_vue(FICHE)
     assert not (tmp_path / "absent.sqlite").exists()
+
+
+def test_journal():
+    from veille.memoire import Memoire
+
+    memoire = Memoire()
+    assert memoire.valeur("linkedin_jour") == ""
+    memoire.noter("linkedin_jour", "2026-12-12")
+    assert memoire.valeur("linkedin_jour") == "2026-12-12"

@@ -20,6 +20,7 @@ import argparse
 import sys
 from collections import defaultdict
 from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
@@ -179,8 +180,14 @@ def main(argv: list[str] | None = None) -> int:
         with reseau.client(cfg.reglages.delai_s) as session:
             boite = None if essai else notion.Boite(session)
             resumeur = resume.Resumeur(session) if boite is not None and resume.configure() else None
-            lecteur = linkedin.Lecteur(session, cfg.linkedin, essai=boite is None) if linkedin.configure() else None
+            # Le robot passe toutes les 2 heures, mais LinkedIn (Apify, payant) une seule fois par jour :
+            # la rotation « 1/7 des profils par jour » reste vraie.
+            aujourdhui = datetime.now(UTC).date().isoformat()
+            linkedin_du_jour = linkedin.configure() and memoire.valeur("linkedin_jour") != aujourdhui
+            lecteur = linkedin.Lecteur(session, cfg.linkedin, essai=boite is None) if linkedin_du_jour else None
             bilan = passage(cfg, session, memoire, boite, resumeur=resumeur, lecteur_linkedin=lecteur)
+            if lecteur is not None and boite is not None:
+                memoire.noter("linkedin_jour", aujourdhui)
             if boite is not None:  # anciennes fiches « À lire » : texte replié (une quarantaine par passage)
                 print("Rattrapage :", rattrapage.Rattrapage(session, memoire).passer())
     finally:

@@ -4,8 +4,9 @@ name: Veille numérique
 on:
   schedule:
     # GitHub compte en heure UTC : 5h UTC = 6h à Paris en hiver (7h en été).
-    # Reste quotidien : les posts LinkedIn sont lus par rotation, 1/7 des profils par jour (décision D12).
-    - cron: "17 4 * * *"   # 5 h 17 à Paris (hiver) ; minute décalée : GitHub retarde ou saute souvent les passages à l'heure pile
+    # Toutes les 2 heures de 6 h 17 à 22 h 17 (Paris, hiver) : actus fraîches lues au plus tôt (12/12/2026).
+    # Minute décalée : GitHub retarde ou saute souvent les passages à l'heure pile.
+    - cron: "17 5-21/2 * * *"
   workflow_dispatch:      # bouton « Run workflow » pour lancer un passage à la main
     inputs:
       essai:

@@ -48,6 +48,7 @@ class Memoire:
             CREATE TABLE IF NOT EXISTS http (
                 url TEXT PRIMARY KEY, etag TEXT NOT NULL, modifie_le TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS rattrapees (page_id TEXT PRIMARY KEY);
+            CREATE TABLE IF NOT EXISTS journal (cle TEXT PRIMARY KEY, valeur TEXT NOT NULL);
             """
         )
 
@@ -114,6 +115,15 @@ class Memoire:
 
     def noter_rattrapee(self, page_id: str) -> None:
         self.base.execute("INSERT OR IGNORE INTO rattrapees VALUES (?)", (page_id,))
+        self.base.commit()
+
+    def valeur(self, cle: str) -> str:
+        """Petite note persistante du robot (ex. date du dernier passage LinkedIn), vide si absente."""
+        ligne = self.base.execute("SELECT valeur FROM journal WHERE cle = ?", (cle,)).fetchone()
+        return str(ligne[0]) if ligne else ""
+
+    def noter(self, cle: str, valeur: str) -> None:
+        self.base.execute("INSERT OR REPLACE INTO journal VALUES (?, ?)", (cle, valeur))
         self.base.commit()
 
     def menage(self) -> int:

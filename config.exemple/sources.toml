@@ -56,6 +56,53 @@ axe = "PUBLIC"
 
 # Civiteo : pas de flux RSS (le site renvoie une page web) ; à suivre par lettre d'info ou « Tes liens ».
 
+# ---------------------------------------------------------------- actus fraîches (ajout du 12/12/2026)
+# But : être au courant dans l'heure des grosses affaires numériques (fuites, cyberattaques,
+# annonces IA) pour pouvoir les relayer tôt sur LinkedIn. Flux rapides, plafonnés à 5 infos
+# par passage pour limiter le bruit (la tâche du matin classe le hors-sujet).
+
+[[flux]]
+nom = "Zataz"                        # vérifié le 12/12/2026 ; cyber et fuites de données, France
+url = "https://www.zataz.com/feed/"
+axe = "CONFIANCE"
+maximum = 5
+
+[[flux]]
+nom = "LeMagIT"                      # vérifié le 12/12/2026 ; DSI, cyber (dont « Cyberhebdo »)
+url = "https://www.lemagit.fr/rss/ContentSyndication.xml"
+axe = "CONFIANCE"
+maximum = 5
+
+[[flux]]
+nom = "Next"                         # vérifié le 12/12/2026 ; numérique, droit, IA (France)
+url = "https://next.ink/feed/"
+axe = "PUBLIC"
+maximum = 5
+
+[[flux]]
+nom = "BleepingComputer"             # vérifié le 12/12/2026 ; cyber international, très rapide
+url = "https://www.bleepingcomputer.com/feed/"
+axe = "CONFIANCE"
+maximum = 5
+
+[[flux]]
+nom = "The Record"                   # vérifié le 12/12/2026 ; cyber et États (Recorded Future News)
+url = "https://therecord.media/feed"
+axe = "CONFIANCE"
+maximum = 5
+
+[[flux]]
+nom = "Google Actualités · cyber"    # à tester : alerte sur mots-clés, toute la presse française
+url = "https://news.google.com/rss/search?q=cyberattaque+OR+%22fuite+de+donn%C3%A9es%22+OR+piratage+OR+%22hacker%22+when:1d&hl=fr&gl=FR&ceid=FR:fr"
+axe = "CONFIANCE"
+maximum = 5
+
+[[flux]]
+nom = "Google Actualités · IA public" # à tester
+url = "https://news.google.com/rss/search?q=%22intelligence+artificielle%22+(collectivit%C3%A9+OR+administration+OR+%22service+public%22)+when:1d&hl=fr&gl=FR&ceid=FR:fr"
+axe = "IA"
+maximum = 5
+
 # ---------------------------------------------------------------- chaînes YouTube
 # chaine_id = l'identifiant de la chaîne (commence par UC, 24 caractères).
 # sans_shorts = true : seulement les vidéos longues.

@@ -195,3 +195,8 @@ def test_date_future_ramenee_a_la_collecte():
     page = notion.page(replace(FICHE, publie_le=future), "base")
     assert page["properties"]["Publié le"]["date"]["start"] == FICHE.collecte_le.date().isoformat()
     assert date.fromisoformat(page["properties"]["Publié le"]["date"]["start"]) < future
+
+
+def test_titre_d_origine_garde():
+    page = notion.page(FICHE, "base")
+    assert page["properties"]["Titre d'origine"]["rich_text"][0]["text"]["content"] == FICHE.titre[:2000]

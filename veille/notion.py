@@ -244,6 +244,8 @@ def page(fiche: Fiche, base_id: str) -> dict[str, object]:
     """La page Notion d'une fiche (fonction pure, testée sans réseau)."""
     proprietes: dict[str, object] = {
         "Titre": {"title": _texte(fiche.titre)},
+        # Garde l'objet ou le titre reçu : la tâche du matin réécrit « Titre » en titre court et parlant.
+        "Titre d'origine": {"rich_text": _texte(fiche.titre)},
         "Lien": {"url": fiche.lien or None},
         # Notion refuse les virgules dans une option de sélection.
         "Source": {"select": {"name": fiche.source.replace(",", " ")[:100]}},

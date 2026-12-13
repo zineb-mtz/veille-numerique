@@ -44,6 +44,12 @@ nom = "Vie publique · consultations"
 url = "https://www.vie-publique.fr/debats-consultations-feeds.xml"
 axe = "PUBLIC"
 
+[[flux]]
+nom = "ANSSI · actualités"            # vérifié le 13/12/2026 ; rapports et avis (INESIA, PANAME), pas les alertes CERT-FR
+url = "https://cyber.gouv.fr/actualites/rss/"
+axe = "CONFIANCE"
+maximum = 5
+
 # CERT-FR retiré le 24/11/2026 : alertes techniques quotidiennes, hors besoin.
 # Les grandes fuites de données touchant le secteur public arrivent par les lettres
 # (Acteurs publics, Localtis, Maire-info) et, une fois inscrite, la lettre de la CNIL.

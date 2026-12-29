@@ -1,4 +1,4 @@
-"""Posts LinkedIn des profils suivis, lus par Apify, sans le compte de Zineb (décision D12).
+"""Posts LinkedIn des profils suivis, lus par Apify, sans le compte de l'utilisatrice (décision D12).
 
 Déroulé, à chaque passage quotidien :
   1. lire dans Notion la base « Profils LinkedIn — Veille Réseau » : seuls les
@@ -15,7 +15,7 @@ Bases techniques :
   - Apify est une plateforme qui fait tourner des « acteurs » : de petits
     programmes de collecte. L'acteur utilisé ici (harvestapi/linkedin-profile-posts)
     lit les posts publics d'une liste de profils sans cookie ni compte LinkedIn :
-    le compte de Zineb n'est jamais utilisé, donc jamais exposé à un blocage.
+    son compte n'est jamais utilisé, donc jamais exposé à un blocage.
   - L'adresse « run-sync-get-dataset-items » lance l'acteur, attend la fin
     (5 minutes au plus) et renvoie directement la liste des posts en JSON.
   - Coût : environ 2 $ les 1 000 posts, facturés par Apify (pas par Claude).
@@ -70,7 +70,7 @@ def identifiant_profils() -> str:
 
 
 def identifiant_candidatures() -> str:
-    """Base « Suivi Candidatures » (facultative) : employeurs où Zineb a postulé."""
+    """Base « Suivi Candidatures » (facultative) : employeurs où l'utilisatrice a postulé."""
     valeur = os.environ.get("NOTION_CANDIDATURES_ID", "").strip().split("?")[0].rstrip("/").rsplit("/", 1)[-1]
     trouve = re.search(r"[0-9a-f]{32}$", valeur.replace("-", ""), re.I)
     return trouve.group(0).lower() if trouve else ""
@@ -376,6 +376,7 @@ class Lecteur:
             employeurs,
             self.reglages.ignorer,
             self.reglages.max_contacts_par_jour,
+            self.reglages.cibles,
         )
         detail = f"{len(trouvees)} personne(s) vue(s), {len(nouveaux)} nouveau(x) profil(s) à suivre"
         tous: list[detection.Voisin] = []

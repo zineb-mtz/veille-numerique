@@ -1,11 +1,20 @@
-# Propose chaque semaine les mises à jour de sécurité des dépendances et des actions.
+# Propose chaque semaine les mises à jour des dépendances et des actions.
+# cooldown : une nouvelle version attend 7 jours avant d'être proposée (le temps qu'une version
+# piégée soit repérée et retirée) ; les correctifs de sécurité, eux, arrivent sans attendre.
 version: 2
 updates:
   - package-ecosystem: pip
     directory: "/"
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      outils-dev:
+        patterns: ["pytest", "ruff", "mypy", "pip-audit"]
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7

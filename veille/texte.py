@@ -113,7 +113,18 @@ def html_vers_texte(html: str) -> tuple[str, list[str]]:
     return "\n".join(ligne for ligne in lignes if ligne), lecteur.liens
 
 
-_SECRETS = ("NOTION_TOKEN", "GMAIL_APP_PASSWORD", "GMAIL_USER", "MISTRAL_API_KEY", "APIFY_TOKEN")
+_SECRETS = (
+    "NOTION_TOKEN",
+    "GMAIL_APP_PASSWORD",
+    "GMAIL_USER",
+    "MISTRAL_API_KEY",
+    "APIFY_TOKEN",
+    # Identifiants des bases Notion : pas des clés, mais inutile de les montrer dans un journal public.
+    "NOTION_BASE_ID",
+    "NOTION_PROFILS_ID",
+    "NOTION_CANDIDATURES_ID",
+    "MEMOIRE_CLE",
+)
 
 
 def masquer(texte: str) -> str:

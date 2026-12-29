@@ -78,6 +78,7 @@ python -m veille.robot --essai      # passage d'essai : rien n'est envoyé ni re
    | `APIFY_TOKEN` | facultatif : clé de l'API Apify, pour les posts LinkedIn |
    | `NOTION_PROFILS_ID` | facultatif : identifiant (ou adresse) de la base « Profils LinkedIn — Veille Réseau » |
    | `NOTION_CANDIDATURES_ID` | facultatif : identifiant (ou adresse) de la base « Suivi Candidatures » (employeurs où tu as postulé) |
+   | `MEMOIRE_CLE` | **obligatoire** : longue phrase secrète qui chiffre la mémoire du robot dans le cache GitHub (voir [`SECURITY.md`](SECURITY.md)) |
 
 5. **Posts LinkedIn** (facultatif) : dans la base des profils, cocher « Veille posts »
    pour chaque profil ou page entreprise à suivre (colonne « Profil LinkedIn » remplie),
@@ -94,13 +95,15 @@ python -m veille.robot --essai      # passage d'essai : rien n'est envoyé ni re
    et crée une fiche « À suivre » dans la base des profils (Nom, Organisation, Poste
    actuel, Profil LinkedIn, Raison du suivi, Date ajout). Jamais de doublon (même nom
    ou même lien), 10 fiches par jour au plus, rien en essai. Pour les employeurs,
-   partager aussi la base « Suivi Candidatures » avec l'intégration.
+   partager aussi la base « Suivi Candidatures » avec l'intégration. Les organismes propres
+   à ton territoire se mettent dans la liste **privée** (`cibles = [...]` du bloc `[linkedin]`),
+   jamais dans le code public.
 
 4. **Sources** : [`config.exemple/sources.toml`](config.exemple/sources.toml), commenté.
    Chaque source a un axe ; un expéditeur se déclare par domaine, ou par adresse
    exacte pour les domaines partagés (`importai@substack.com`).
 
-Le passage tourne chaque jour vers 4 h 17 UTC (5 h 17 à Paris l'hiver) (onglet Actions) ; le bouton « Run workflow »
+Le passage tourne toutes les 2 heures, de 5 h 17 à 21 h 17 UTC (onglet Actions) ; LinkedIn n'est lu qu'une fois par jour ; le bouton « Run workflow »
 lance un passage à la main, en essai si besoin. Le bilan apparaît dans le résumé
 de l'exécution.
 
@@ -108,17 +111,20 @@ de l'exécution.
 
 | Risque | Parade |
 |---|---|
-| Fuite d'une clé | secrets GitHub uniquement, donnés à la seule étape du robot ; masqués dans les messages ; scan gitleaks |
+| Fuite d'une clé | secrets GitHub uniquement, donnés à la seule étape du robot ; masqués dans les messages ; scan gitleaks ; protection des envois (push protection) |
 | Flux XML piégé | lecture par defusedxml (DTD refusées) ; taille maximale vérifiée après décompression ; délai maximal |
 | Lien dangereux | seuls http(s) sont gardés ; paramètres de pistage retirés |
-| Fausse lettre d'info | expéditeurs listés seulement ; authenticité vérifiée par Gmail (DKIM/SPF, DMARC) |
+| Fausse lettre d'info | expéditeurs listés seulement ; Gmail doit prouver le domaine affiché : DMARC valide, ou signature DKIM du domaine de l'expéditeur (SPF seul refusé) |
 | Liens pistés, désabonnement en un clic | le robot ne clique jamais sur un lien d'une lettre |
-| Dépendance compromise | versions figées avec empreintes (`--require-hashes`), pip-audit, Dependabot |
-| Action GitHub détournée | actions épinglées par empreinte (SHA), jeton GitHub en lecture seule |
+| Dépendance compromise | versions figées avec empreintes (`--require-hashes`), pip-audit, Dependabot avec délai de 7 jours avant toute nouvelle version |
+| Action GitHub détournée | actions épinglées par empreinte (SHA), aucun droit par défaut, jeton GitHub en lecture seule |
+| Données de tiers (profils LinkedIn) | mémoire du robot chiffrée (AES-256) dans le cache ; aucun nom de profil suivi dans les journaux publics ; cibles personnelles dans la liste privée |
 | Contenu piégé pour une IA | la collecte n'appelle aucune IA ; pour « À retenir », le texte est encadré comme une donnée, la consigne interdit d'en suivre les instructions, la réponse est réduite à une ligne affichée, jamais exécutée |
 | Droits d'auteur | texte des lettres et des posts gardé en privé dans Notion, jamais republié |
-| Compte LinkedIn bloqué | le compte de Zineb n'est jamais utilisé : Apify lit les posts publics sans cookie |
-| Facture Apify qui s'emballe | plafonds : 10 posts par profil, 30 profils par jour ; pas de réactions ni de commentaires |
+| Compte LinkedIn bloqué | ton compte LinkedIn n'est jamais utilisé : Apify lit les posts publics sans cookie |
+| Facture Apify qui s'emballe | plafonds : 10 posts par profil, 30 profils par jour, 5 commentaires par post ; pas de réactions |
+
+Détails et réglages GitHub conseillés : [`SECURITY.md`](SECURITY.md) · [English](SECURITY.en.md).
 
 ## Organisation du code
 
@@ -129,9 +135,13 @@ veille/
 ├── reseau.py       requêtes polies et sûres
 ├── sources/
 │   ├── flux.py     flux RSS et Atom (dont YouTube)
-│   └── gmail.py    lettres d'information du libellé Gmail
+│   ├── gmail.py    lettres d'information du libellé Gmail
+│   ├── linkedin.py posts des profils suivis (Apify)
+│   └── contacts.py profils à suivre et liens réseau
 ├── memoire.py      déjà-vus et réponses des sites (SQLite)
 ├── notion.py       rangement dans Notion (seul module à changer pour Obsidian)
+├── rattrapage.py   mise au nouveau format des anciennes fiches
+├── resume.py       phrase « À retenir » (Mistral, facultatif)
 ├── sante.py        bilan de santé
 └── robot.py        chef d'orchestre
 ```

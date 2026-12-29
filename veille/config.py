@@ -122,7 +122,7 @@ CABINETS_PUBLICS = (
 
 @dataclass(frozen=True, slots=True)
 class LinkedIn:
-    """Réglages de la lecture des posts LinkedIn (via Apify, sans le compte de Zineb)."""
+    """Réglages de la lecture des posts LinkedIn (via Apify, sans le compte de l'utilisatrice)."""
 
     mots_cles: tuple[str, ...] = MOTS_CLES_LINKEDIN  # un post gardé contient au moins un de ces mots…
     reactions_min: int = 100  # … ou a suscité au moins autant de réactions
@@ -130,13 +130,14 @@ class LinkedIn:
     max_posts_par_profil: int = 10  # plafond demandé à Apify (coût : environ 2 $ les 1 000 posts)
     max_profils_par_jour: int = 30  # garde-fou de coût, même si la liste grossit
     max_par_jour: int = 30  # au plus N posts rangés dans Notion par passage
-    # Détection de profils à suivre (auteurs et commentateurs liés aux cibles de Zineb)
+    # Détection de profils à suivre (auteurs et commentateurs liés aux cibles de l'utilisatrice)
     contacts: bool = True  # créer des fiches « À suivre » dans la base des profils
     commentateurs: bool = True  # demander aussi les commentaires à Apify (coût en plus)
     max_commentaires: int = 5  # commentaires demandés par post
     max_contacts_par_jour: int = 10  # au plus N nouvelles fiches par passage
     cabinets: tuple[str, ...] = CABINETS_PUBLICS  # cabinets de conseil public reconnus d'office
     ignorer: tuple[str, ...] = ()  # noms jamais ajoutés (ex. son propre nom)
+    cibles: tuple[str, ...] = ()  # organismes en plus (ex. son territoire) : à mettre dans la liste PRIVÉE
 
 
 @dataclass(frozen=True, slots=True)
@@ -272,6 +273,7 @@ def _linkedin(brut: dict[str, Any], erreurs: list[str]) -> LinkedIn:
         max_contacts_par_jour=entier("max_contacts_par_jour", 1, 100),
         cabinets=liste("cabinets"),
         ignorer=liste("ignorer") if brut.get("ignorer") else (),
+        cibles=liste("cibles") if brut.get("cibles") else (),
     )
 
 

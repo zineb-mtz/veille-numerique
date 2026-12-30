@@ -118,8 +118,27 @@ def lire_boite(libelle: str, jours: int) -> list[bytes]:
             boite.logout()
 
 
+_DKIM_DOMAINE = re.compile(r"\bdkim=pass\b[^;]*?\bheader\.[di]=@?([a-z0-9.-]+)")
+
+
+def _aligne(signataire: str, expediteur: str) -> bool:
+    """Le domaine qui a signé (DKIM) est celui de l'adresse « De », ou son parent / un sous-domaine."""
+    signataire, expediteur = signataire.strip(".").lower(), expediteur.strip(".").lower()
+    if not signataire or not expediteur or "." not in signataire:
+        return False
+    return signataire == expediteur or expediteur.endswith("." + signataire) or signataire.endswith("." + expediteur)
+
+
 def authentique(message: EmailMessage) -> bool:
-    """Vrai si Gmail a vérifié l'expéditeur : DKIM ou SPF valide, et DMARC pas en échec.
+    """Vrai si Gmail a prouvé que l'e-mail vient bien du domaine affiché dans « De ».
+
+    Règle (audit de sécurité du 29/12/2026) :
+      - DMARC valide : accepté (DMARC vérifie justement ce lien) ;
+      - DMARC en échec : refusé ;
+      - pas de DMARC publié par l'expéditeur : accepté seulement si une signature
+        DKIM valide est faite PAR LE DOMAINE de l'adresse « De ».
+    SPF seul ne suffit plus : il vérifie l'enveloppe technique, pas l'adresse
+    affichée, et un pirate peut obtenir « spf=pass » pour son propre domaine.
 
     On ne lit que le PREMIER en-tête « Authentication-Results » posé par Gmail
     (mx.google.com) : un expéditeur malveillant peut ajouter ses propres
@@ -131,9 +150,12 @@ def authentique(message: EmailMessage) -> bool:
     premier = str(resultats[0]).lower()
     if not premier.strip().startswith("mx.google.com"):
         return False
-    if "dmarc=fail" in premier:
+    if re.search(r"\bdmarc=(?:fail|temperror|permerror)\b", premier):
         return False
-    return "dkim=pass" in premier or "spf=pass" in premier
+    if re.search(r"\bdmarc=pass\b", premier):
+        return True
+    domaine = parseaddr(str(message["from"] or ""))[1].lower().rpartition("@")[2]
+    return any(_aligne(signataire, domaine) for signataire in _DKIM_DOMAINE.findall(premier))
 
 
 def _contenu(message: EmailMessage) -> tuple[str, list[str]]:

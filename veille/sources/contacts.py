@@ -4,11 +4,11 @@ Dans les posts lus par Apify, on regarde les personnes : l'auteur du post et,
 si Apify les renvoie, les auteurs des commentaires. Une personne devient une
 fiche « À suivre » dans la base « Profils LinkedIn — Veille Réseau » si son titre
 LinkedIn (la ligne sous son nom, ex. « Chef de projet SI chez Ville de Lyon »)
-la rattache à une cible de Zineb :
+la rattache à une cible de l'utilisatrice :
   - collectivité (mairie, métropole, département, région, intercommunalité…) ;
   - DSI publique (systèmes d'information / numérique dans un organisme public) ;
   - conseil public (cabinet connu, ou consultant « secteur public ») ;
-  - employeur où Zineb a postulé (base « Suivi Candidatures », colonne « Entité »).
+  - employeur où l'utilisatrice a postulé (base « Suivi Candidatures », colonne « Entité »).
 
 Pas de doublon : une personne déjà présente dans la base (même nom ou même lien)
 n'est jamais recréée.
@@ -18,7 +18,7 @@ personne (commentaire sous son post, mention, post cité) est notée dans la mé
 robot. Une personne en lien avec au moins 2 profils suivis, ou 3 fois avec le même, sur
 60 jours, est proposée en « À suivre » même si son titre ne correspond à aucune cible :
 c'est le réseau de tes profils suivis qui la désigne. La colonne « Liens réseau »
-(« Romy Alula (3), Céline Colucci (1) ») sert aussi à dessiner la carte de la communauté.
+(« Romy Alula (3), Alex Martin (1) ») sert aussi à dessiner la carte de la communauté.
 
 Tout ici est une fonction pure, testée sans réseau ; les
 appels à Notion sont dans linkedin.Lecteur.
@@ -44,7 +44,6 @@ COLLECTIVITE = (
     "conseil departemental",
     "conseil regional",
     "departement de",
-    "region bourgogne franche comte",
     "communaute d agglomeration",
     "agglomeration",
     "agglo",
@@ -56,7 +55,6 @@ COLLECTIVITE = (
     "centre de gestion",
     "syndicat mixte",
     "sdis",
-    "grand chalon",
 )
 PUBLIC = COLLECTIVITE + (
     "ministere",
@@ -141,8 +139,11 @@ def decouper_titre(titre: str) -> tuple[str, str]:
     return poste.strip(" ,|-"), ""
 
 
-def raison_cible(titre: str, cabinets: Iterable[str], employeurs: Iterable[str]) -> str:
-    """Pourquoi ce titre correspond à une cible ; vide sinon."""
+def raison_cible(titre: str, cabinets: Iterable[str], employeurs: Iterable[str], cibles: Iterable[str] = ()) -> str:
+    """Pourquoi ce titre correspond à une cible ; vide sinon.
+
+    `cibles` : organismes en plus, propres à l'utilisatrice (liste privée, réglage [linkedin] « cibles »).
+    """
     t = normaliser_titre(titre)
     if not t:
         return ""
@@ -158,7 +159,7 @@ def raison_cible(titre: str, cabinets: Iterable[str], employeurs: Iterable[str])
     numerique, public = _contient(t, NUMERIQUE), _contient(t, PUBLIC)
     if numerique and public:
         return f"DSI publique (« {numerique} » + « {public} »)"
-    collectivite = _contient(t, COLLECTIVITE)
+    collectivite = _contient(t, (*COLLECTIVITE, *cibles))
     if collectivite:
         return f"collectivité (« {collectivite} »)"
     return ""
@@ -218,9 +219,10 @@ def selectionner(
     employeurs: Iterable[str],
     ignorer: Iterable[str],
     plafond: int,
+    cibles: Iterable[str] = (),
 ) -> list[Contact]:
     """Les nouvelles fiches à créer, sans doublon (nom ou lien déjà connus), au plus `plafond`."""
-    cabinets, employeurs = tuple(cabinets), tuple(employeurs)
+    cabinets, employeurs, cibles = tuple(cabinets), tuple(employeurs), tuple(cibles)
     noms = set(noms_connus) | {normaliser_titre(n) for n in ignorer}
     liens = set(liens_connus)
     contacts: list[Contact] = []
@@ -228,7 +230,7 @@ def selectionner(
         nom_n = normaliser_titre(p.nom)
         if nom_n in noms or p.url in liens:
             continue
-        raison = raison_cible(p.titre, cabinets, employeurs)
+        raison = raison_cible(p.titre, cabinets, employeurs, cibles)
         if not raison:
             continue
         poste, organisation = decouper_titre(p.titre)
@@ -305,7 +307,7 @@ class Voisin:
         return sum(self.par_suivi.values())
 
     def resume(self) -> str:
-        """« Romy Alula (3), Céline Colucci (1) » : les arêtes de la carte de communauté."""
+        """« Romy Alula (3), Alex Martin (1) » : les arêtes de la carte de communauté."""
         tries = sorted(self.par_suivi.items(), key=lambda kv: (-kv[1], kv[0]))
         return ", ".join(f"{nom} ({n})" for nom, n in tries)
 

@@ -43,3 +43,10 @@ def test_masquer(monkeypatch):
     monkeypatch.setenv("NOTION_TOKEN", "ntn_secret_123456")
     monkeypatch.setenv("GMAIL_APP_PASSWORD", "abcd efgh ijkl mnop")
     assert masquer("clé ntn_secret_123456 et abcdefghijklmnop") == "clé *** et ***"
+
+
+def test_identifiants_notion_masques(monkeypatch):
+    from veille.texte import masquer
+
+    monkeypatch.setenv("NOTION_PROFILS_ID", "0123456789abcdef0123456789abcdef")
+    assert "0123456789abcdef" not in masquer("base 0123456789abcdef0123456789abcdef introuvable")

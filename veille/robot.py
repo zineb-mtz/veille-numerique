@@ -28,7 +28,7 @@ import httpx
 from . import config as configuration
 from . import notion, rattrapage, reseau, resume
 from .memoire import SANS_TITRE, TITRE_MIN, Memoire
-from .modeles import Fiche
+from .modeles import Canal, Fiche
 from .sante import Bilan
 from .sources import flux as lecteur_flux
 from .sources import gmail, linkedin
@@ -116,7 +116,11 @@ def passage(
         bilan.nouvelles += 1
         nouvelles_par_source[fiche.source] += 1
         if boite is None:
-            print(f"[essai] {fiche.canal.value} · {fiche.source} · {fiche.titre}")
+            # Le journal des Actions d'un dépôt public est lisible par tous : pas de nom de personne suivie.
+            if fiche.canal is Canal.LINKEDIN:
+                print(f"[essai] {fiche.canal.value} · (post d'un profil suivi, détail masqué)")
+            else:
+                print(f"[essai] {fiche.canal.value} · {fiche.source} · {fiche.titre}")
             continue
         if bilan.erreur_rangement:
             incomplets.add(origine)

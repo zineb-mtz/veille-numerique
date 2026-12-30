@@ -48,7 +48,7 @@ def test_emails_de_service_ignores(cfg):
     for sujet in (
         "Confirmation de votre inscription à la newsletter",
         "Votre inscription est confirmée !",
-        "Bienvenue Mme Martinez sur Acteurs publics !",
+        "Bienvenue Mme Dupont sur Acteurs publics !",
         "Welcome to Import AI",
     ):
         assert fiche_du_message(courriel(sujet=sujet), cfg, MAINTENANT)[1] == "e-mail de service"
@@ -89,3 +89,23 @@ def test_lignes_de_service_retirees(cfg):
     html = "<p>Si vous ne visualisez pas correctement ce message, cliquez-ici.</p><p>Édito : l'IA arrive en mairie.</p>"
     fiche, _ = fiche_du_message(courriel(html=html), cfg, MAINTENANT)
     assert fiche is not None and fiche.extrait == "Édito : l'IA arrive en mairie."
+
+
+def test_dkim_d_un_autre_domaine_refuse(cfg):
+    """Sans DMARC, une signature DKIM valide mais faite par le domaine du pirate ne suffit pas."""
+    pirate = "mx.google.com; dkim=pass header.i=@pirate.example header.s=s1; spf=pass smtp.mailfrom=pirate.example"
+    assert fiche_du_message(courriel(authentification=pirate), cfg, MAINTENANT)[1] == "authenticité non confirmée"
+    spf_seul = "mx.google.com; spf=pass smtp.mailfrom=infos.banquedesterritoires.fr"
+    assert fiche_du_message(courriel(authentification=spf_seul), cfg, MAINTENANT)[1] == "authenticité non confirmée"
+
+
+def test_dkim_aligne_sans_dmarc_accepte(cfg):
+    """Sans DMARC publié, une signature DKIM du domaine de l'expéditeur (ou de son parent) est acceptée."""
+    for signataire in ("infos.banquedesterritoires.fr", "banquedesterritoires.fr"):
+        entete = f"mx.google.com; dkim=pass header.i=@{signataire} header.s=s1"
+        assert fiche_du_message(courriel(authentification=entete), cfg, MAINTENANT)[1] == ""
+
+
+def test_dmarc_en_erreur_refuse(cfg):
+    entete = "mx.google.com; dkim=pass header.i=@infos.banquedesterritoires.fr; dmarc=permerror"
+    assert fiche_du_message(courriel(authentification=entete), cfg, MAINTENANT)[1] == "authenticité non confirmée"

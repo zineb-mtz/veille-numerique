@@ -89,3 +89,11 @@ def test_plafond_propre_a_un_flux():
 def test_plafond_invalide_refuse(valeur):
     with pytest.raises(ErreurConfig, match="maximum"):
         lire({"flux": [{"nom": "A", "url": "https://a.fr/flux", "axe": "IA", "maximum": valeur}]})
+
+
+def test_linkedin_cibles_privees():
+    from veille.config import lire
+
+    base = {"flux": [{"nom": "A", "url": "https://a.example/rss", "axe": "IA"}]}
+    assert lire(base).linkedin.cibles == ()
+    assert lire({**base, "linkedin": {"cibles": ["Grand Exemple"]}}).linkedin.cibles == ("Grand Exemple",)

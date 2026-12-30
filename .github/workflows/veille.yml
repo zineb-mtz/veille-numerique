@@ -14,9 +14,8 @@ on:
         type: boolean
         default: false
 
-# Le robot ne fait que lire le dépôt : aucun droit d'écriture pour le jeton GitHub.
-permissions:
-  contents: read
+# Aucun droit par défaut ; le passage ne reçoit que la lecture du dépôt.
+permissions: {}
 
 # Deux passages en même temps écraseraient la mémoire du robot : le second attend.
 concurrency:
@@ -26,6 +25,8 @@ concurrency:
 jobs:
   passage:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     timeout-minutes: 25  # Apify jusqu'à 5 min ; rattrapage des anciennes fiches jusqu'à 10 min
     steps:
       # Actions épinglées par empreinte (SHA) : une version ne peut pas être modifiée en douce.
@@ -45,12 +46,38 @@ jobs:
         run: |
           if [ -n "$SOURCES_TOML" ]; then mkdir -p config && printf '%s\n' "$SOURCES_TOML" > config/sources.toml; fi
 
-      - name: Retrouver la mémoire du robot
+      # La mémoire contient des noms et liens de profils LinkedIn (données personnelles de tiers).
+      # Le cache d'un dépôt public peut être relu par un workflow de pull request : elle y est
+      # donc rangée CHIFFRÉE (GPG, AES-256), avec la clé MEMOIRE_CLE des secrets (audit du 29/12/2026).
+      - name: Retrouver la mémoire du robot (chiffrée)
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: donnees/memoire.sqlite
-          key: memoire-${{ github.run_id }}
-          restore-keys: memoire-
+          path: donnees/memoire.sqlite.gpg
+          key: memoire-chiffree-${{ github.run_id }}
+          restore-keys: memoire-chiffree-
+
+      # Clé : le secret MEMOIRE_CLE s'il existe, sinon une clé déduite (empreinte SHA-256) du
+      # secret NOTION_TOKEN déjà présent : rien à créer à la main. Changer NOTION_TOKEN remet
+      # simplement la mémoire à zéro (l'ancienne ne se déchiffre plus et est ignorée).
+      - name: Déchiffrer la mémoire
+        env:
+          MEMOIRE_CLE: ${{ secrets.MEMOIRE_CLE }}
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+        run: |
+          CLE="${MEMOIRE_CLE:-}"
+          if [ -z "$CLE" ] && [ -n "$NOTION_TOKEN" ]; then
+            CLE=$(printf 'veille-memoire:%s' "$NOTION_TOKEN" | sha256sum | cut -d' ' -f1)
+          fi
+          if [ -z "$CLE" ]; then echo "::error::aucune clé pour chiffrer la mémoire (voir SECURITY.md)"; exit 1; fi
+          echo "::add-mask::$CLE"
+          if [ -f donnees/memoire.sqlite.gpg ]; then
+            if ! printf '%s' "$CLE" | gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 0 \
+              --output donnees/memoire.sqlite --decrypt donnees/memoire.sqlite.gpg; then
+              echo "::warning::mémoire illisible (clé changée) : le robot repart d'une mémoire vide"
+              rm -f donnees/memoire.sqlite
+            fi
+            rm -f donnees/memoire.sqlite.gpg
+          fi
 
       # Les secrets ne sont donnés qu'à cette étape (pas à pip ni aux actions tierces).
       - name: Passage du robot
@@ -67,12 +94,29 @@ jobs:
         run: python -m veille.robot $ESSAI
 
       # Sauvée même si le passage échoue : les infos déjà rangées ne doivent pas revenir en double.
-      - name: Garder la mémoire du robot
+      - name: Chiffrer la mémoire
         if: always()
+        env:
+          MEMOIRE_CLE: ${{ secrets.MEMOIRE_CLE }}
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+        run: |
+          CLE="${MEMOIRE_CLE:-}"
+          if [ -z "$CLE" ] && [ -n "$NOTION_TOKEN" ]; then
+            CLE=$(printf 'veille-memoire:%s' "$NOTION_TOKEN" | sha256sum | cut -d' ' -f1)
+          fi
+          echo "::add-mask::$CLE"
+          if [ -n "$CLE" ] && [ -f donnees/memoire.sqlite ]; then
+            printf '%s' "$CLE" | gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 0 \
+              --symmetric --cipher-algo AES256 --output donnees/memoire.sqlite.gpg donnees/memoire.sqlite
+          fi
+          rm -f donnees/memoire.sqlite
+
+      - name: Garder la mémoire du robot (chiffrée)
+        if: always() && hashFiles('donnees/memoire.sqlite.gpg') != ''
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: donnees/memoire.sqlite
-          key: memoire-${{ github.run_id }}
+          path: donnees/memoire.sqlite.gpg
+          key: memoire-chiffree-${{ github.run_id }}
 
       - name: Garder le bilan de santé (14 jours)
         if: always()

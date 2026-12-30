@@ -201,4 +201,5 @@ commentateurs = true         # demander aussi les commentaires à Apify (coût e
 max_commentaires = 5         # commentaires demandés par post
 max_contacts_par_jour = 10   # au plus N nouvelles fiches par jour
 # ignorer = ["Prénom Nom"]   # noms jamais ajoutés (le tien, par exemple)
-# cabinets = ["Espelia", "Mensia"]   # facultatif : remplace la liste des cabinets de conseil public
+# cibles = ["Mon agglomération", "Ma région"]   # facultatif, liste PRIVÉE : organismes en plus à repérer
+# cabinets = ["Cabinet A", "Cabinet B"]   # facultatif : remplace la liste des cabinets de conseil public

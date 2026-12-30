@@ -17,7 +17,7 @@
 | Spoofed newsletter from a listed sender | Possible: a Gmail filter sorts by the "From" address | Valid DMARC required, or a DKIM signature from the displayed domain; SPF alone rejected |
 | Text crafted to manipulate an AI | Possible in a post or newsletter | Collection uses no AI; text framed as data for Mistral; reply cut to one line, never executed |
 | Secret leak | Human error, verbose error message | Secrets given to the robot step only; values masked; gitleaks on full history; push protection |
-| Cache read by a pull-request workflow | Possible on a public repository | Memory encrypted (GPG, AES-256) with `MEMOIRE_CLE`; without the key the run stops |
+| Cache read by a pull-request workflow | Possible on a public repository | Memory encrypted (GPG, AES-256), key `MEMOIRE_CLE` or derived from `NOTION_TOKEN` |
 | Public logs (Actions tab) | Readable by anyone on a public repository | Counters only; no tracked profile names, even in trial mode |
 | Compromised dependency or action | Possible | Pinned hashes, actions pinned by SHA, pip-audit, Dependabot with a 7-day cooldown |
 | Malicious XML feed or huge response | Possible | defusedxml, size capped after decompression, timeouts, HTTPS only |
@@ -25,7 +25,7 @@
 
 ## Settings to apply (outside the code)
 
-1. **`MEMOIRE_CLE`** secret: a long random passphrase (30+ characters), also kept in a password manager.
+1. **Memory key**: nothing to do. Without a `MEMOIRE_CLE` secret, the key is derived from `NOTION_TOKEN`; rotating that token only resets the robot memory.
 2. **Dedicated Gmail mailbox**: an app password opens the WHOLE mailbox.
 3. **Private email on GitHub**: "Keep my email addresses private" and "Block command line pushes that expose my email".
 4. **Protect `main`**: pull requests required, checks green, no force push or deletion.

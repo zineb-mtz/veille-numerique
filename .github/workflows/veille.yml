@@ -56,15 +56,27 @@ jobs:
           key: memoire-chiffree-${{ github.run_id }}
           restore-keys: memoire-chiffree-
 
+      # Clé : le secret MEMOIRE_CLE s'il existe, sinon une clé déduite (empreinte SHA-256) du
+      # secret NOTION_TOKEN déjà présent : rien à créer à la main. Changer NOTION_TOKEN remet
+      # simplement la mémoire à zéro (l'ancienne ne se déchiffre plus et est ignorée).
       - name: Déchiffrer la mémoire
         env:
           MEMOIRE_CLE: ${{ secrets.MEMOIRE_CLE }}
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
         run: |
-          if [ -z "$MEMOIRE_CLE" ]; then echo "::error::secret MEMOIRE_CLE manquant (voir SECURITY.md)"; exit 1; fi
+          CLE="${MEMOIRE_CLE:-}"
+          if [ -z "$CLE" ] && [ -n "$NOTION_TOKEN" ]; then
+            CLE=$(printf 'veille-memoire:%s' "$NOTION_TOKEN" | sha256sum | cut -d' ' -f1)
+          fi
+          if [ -z "$CLE" ]; then echo "::error::aucune clé pour chiffrer la mémoire (voir SECURITY.md)"; exit 1; fi
+          echo "::add-mask::$CLE"
           if [ -f donnees/memoire.sqlite.gpg ]; then
-            printf '%s' "$MEMOIRE_CLE" | gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 0 \
-              --output donnees/memoire.sqlite --decrypt donnees/memoire.sqlite.gpg
-            rm donnees/memoire.sqlite.gpg
+            if ! printf '%s' "$CLE" | gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 0 \
+              --output donnees/memoire.sqlite --decrypt donnees/memoire.sqlite.gpg; then
+              echo "::warning::mémoire illisible (clé changée) : le robot repart d'une mémoire vide"
+              rm -f donnees/memoire.sqlite
+            fi
+            rm -f donnees/memoire.sqlite.gpg
           fi
 
       # Les secrets ne sont donnés qu'à cette étape (pas à pip ni aux actions tierces).
@@ -86,9 +98,15 @@ jobs:
         if: always()
         env:
           MEMOIRE_CLE: ${{ secrets.MEMOIRE_CLE }}
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
         run: |
-          if [ -n "$MEMOIRE_CLE" ] && [ -f donnees/memoire.sqlite ]; then
-            printf '%s' "$MEMOIRE_CLE" | gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 0 \
+          CLE="${MEMOIRE_CLE:-}"
+          if [ -z "$CLE" ] && [ -n "$NOTION_TOKEN" ]; then
+            CLE=$(printf 'veille-memoire:%s' "$NOTION_TOKEN" | sha256sum | cut -d' ' -f1)
+          fi
+          echo "::add-mask::$CLE"
+          if [ -n "$CLE" ] && [ -f donnees/memoire.sqlite ]; then
+            printf '%s' "$CLE" | gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 0 \
               --symmetric --cipher-algo AES256 --output donnees/memoire.sqlite.gpg donnees/memoire.sqlite
           fi
           rm -f donnees/memoire.sqlite

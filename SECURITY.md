@@ -17,7 +17,7 @@
 | Fausse lettre d'info (usurpation d'un expéditeur listé) | Possible : un filtre Gmail range par adresse « De » | DMARC valide exigé, ou signature DKIM du domaine affiché ; SPF seul refusé |
 | Texte piégé pour une IA (« ignore tes consignes… ») | Possible dans un post ou une lettre | Collecte sans IA ; texte encadré comme donnée pour Mistral ; réponse réduite à une ligne jamais exécutée |
 | Fuite d'un secret | Erreur humaine, message d'erreur bavard | Secrets donnés à la seule étape du robot ; valeurs masquées (`masquer`) ; gitleaks sur tout l'historique ; push protection |
-| Lecture du cache par un workflow de pull request | Possible sur un dépôt public | Mémoire chiffrée (GPG, AES-256) avec `MEMOIRE_CLE` ; sans la clé, le passage s'arrête |
+| Lecture du cache par un workflow de pull request | Possible sur un dépôt public | Mémoire chiffrée (GPG, AES-256), clé `MEMOIRE_CLE` ou déduite de `NOTION_TOKEN` |
 | Journaux publics (onglet Actions) | Lisibles par tous sur un dépôt public | Seulement des compteurs ; aucun nom de profil suivi, même en essai |
 | Dépendance ou action piégée | Possible | Empreintes figées, actions épinglées par SHA, pip-audit, Dependabot avec 7 jours de délai |
 | Flux XML ou réponse géante | Possible | defusedxml, taille plafonnée après décompression, délai maximal, https obligatoire |
@@ -25,8 +25,8 @@
 
 ## À faire dans les réglages (hors code)
 
-1. **`MEMOIRE_CLE`** : créer ce secret (longue phrase aléatoire, 30 caractères ou plus, gardée
-   aussi dans un gestionnaire de mots de passe). Le robot refuse de tourner sans elle.
+1. **Clé de la mémoire** : rien à faire. Sans secret `MEMOIRE_CLE`, la clé est déduite de
+   `NOTION_TOKEN`. Changer ce jeton remet seulement la mémoire du robot à zéro.
 2. **Boîte Gmail dédiée à la veille** : un mot de passe d'application ouvre TOUTE la boîte.
    Une adresse réservée aux lettres d'info limite l'impact d'une fuite.
 3. **Adresse e-mail privée sur GitHub** : Settings → Emails → « Keep my email addresses private »

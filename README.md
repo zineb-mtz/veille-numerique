@@ -78,7 +78,7 @@ python -m veille.robot --essai      # passage d'essai : rien n'est envoyé ni re
    | `APIFY_TOKEN` | facultatif : clé de l'API Apify, pour les posts LinkedIn |
    | `NOTION_PROFILS_ID` | facultatif : identifiant (ou adresse) de la base « Profils LinkedIn — Veille Réseau » |
    | `NOTION_CANDIDATURES_ID` | facultatif : identifiant (ou adresse) de la base « Suivi Candidatures » (employeurs où tu as postulé) |
-   | `MEMOIRE_CLE` | **obligatoire** : longue phrase secrète qui chiffre la mémoire du robot dans le cache GitHub (voir [`SECURITY.md`](SECURITY.md)) |
+   | `MEMOIRE_CLE` | facultatif : clé de chiffrement de la mémoire du robot ; sans elle, une clé est déduite de `NOTION_TOKEN` (voir [`SECURITY.md`](SECURITY.md)) |
 
 5. **Posts LinkedIn** (facultatif) : dans la base des profils, cocher « Veille posts »
    pour chaque profil ou page entreprise à suivre (colonne « Profil LinkedIn » remplie),
